@@ -174,6 +174,15 @@ def test_no_silent_substitution(new_chat, sql):
     assert c.of("preview")
 
 
+def test_unknown_restaurant_is_not_replaced(new_chat):
+    """Eval failure, intent 6: Spice House 7 does not exist, and the model quietly used Chaat House 49."""
+    c = new_chat()
+    c.say("order from Spice House 7", {"tools": [("search_restaurants", {"query": "Spice House 7"})]},
+          {"tools": [("add_to_cart", {"dish_id": "D0001"})]}, {"text": "There is no Spice House 7 here."})
+    assert "is called Spice House 7" in c.ai.requests[-1]["messages"][-1]["content"]
+    assert c.get("/cart")["items"] == []
+
+
 def test_refusals_reach_the_model(new_chat, sql):
     peanut = sql("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Bengaluru'"
                  " AND r.is_open AND 'peanut' = ANY(d.allergens) LIMIT 1")[0]["id"]

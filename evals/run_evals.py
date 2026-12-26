@@ -43,7 +43,7 @@ EXTRAS = [
 PRICES = json.loads((ROOT / "evals/prices.json").read_text())
 
 SAYS_NO = re.compile(r"not available|isn'?t available|aren'?t available|unavailable|couldn'?t find|could not find|can'?t find|"
-                     r"don'?t have|do not have|doesn'?t have|no .{0,40}(available|found|options)|unsafe|not safe|allerg|contain|not found|not sold|n.t sold|breaks? your", re.I)
+                     r"don'?t have|do not have|doesn'?t have|no .{0,40}(available|found|options)|unsafe|not safe|allerg|contain|not found|none (of|are|is)|not sold|n.t sold|breaks? your", re.I)
 
 
 class Customer:

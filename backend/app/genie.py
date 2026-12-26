@@ -241,7 +241,12 @@ class Turn:
             # Found by our evals: asked for chicken biryani, the model previewed butter chicken without a word
             return False, {"code": "ASK_FIRST", "message": (
                 f"Not added: {'; '.join(self.unmet)}. Tell the user this, suggest an alternative, and wait for their answer.")}
-        return await self.call(name, args)
+        ok, data = await self.call(name, args)
+        query = str(args.get("query") or "")
+        if name == "search_restaurants" and ok and not data["restaurants"] and re.search(r"\d", query):
+            # Only restaurant names contain numbers, so the user named a restaurant that we don't have
+            self.unmet.append(f"no open restaurant in {self.user['city']} with food for this user is called {query}")
+        return ok, data
 
     def _keep_limits(self, args: dict) -> None:
         """Within one user message, a price or time limit can become stricter but never looser.
@@ -331,5 +336,6 @@ def _situation(user: dict, cart: dict, past: list, cuisines: list[str], unmet: l
         f"- Cuisines in {user['city']} right now: {', '.join(cuisines)}. No others exist there: never suggest any other.",
         f"- CART: {json.dumps(_compact(cart), ensure_ascii=False, separators=(',', ':')) if cart.get('items') else 'empty'}",
         f"- PAST ORDERS, newest first: {'; '.join(usual) or 'none'}",
-        *(f"- CANNOT BE ORDERED: {problem}. Say this first, then offer one alternative from a search and ask." for problem in unmet),
+        *(f"- CANNOT BE ORDERED: {problem}. Say this first, then offer one alternative "
+          f"({', '.join(cuisines)}) and ask." for problem in unmet),
     ])
