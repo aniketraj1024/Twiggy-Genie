@@ -2,9 +2,11 @@
 
 Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
-**Live app:** https://twiggy-genie-e3ao.onrender.com (choose "Try it without an account", or sign up) · ([API docs](https://twiggy-genie-e3ao.onrender.com/docs)) · **MCP:** `https://twiggy-genie-e3ao.onrender.com/mcp`
+**Live app:** https://twiggy-genie-e3ao.onrender.com · **MCP:** `https://twiggy-genie-e3ao.onrender.com/mcp` · [API docs](https://twiggy-genie-e3ao.onrender.com/docs)
 
-**Status: in progress.** See the checklist below; an item is ticked only when it is implemented and tested.
+**Test login:** `demo@example.com` / `twiggy-demo-2026` (vegetarian, peanut allergy, Bengaluru). Or choose "Try it without an account" for a fresh demo user. The demo account is shared, so its cart and orders are visible to everyone who uses it.
+
+## Feature status
 
 | | Requirement | Status |
 |---|---|---|
@@ -13,7 +15,7 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 | M3 | MCP server | Done and live. Checked on the public URL with MCP Inspector |
 | M4 | Genie agent | Done and live |
 | M5 | Guardrails in code | Enforced in the backend and tested through REST, MCP and Genie |
-| M6 | Evals | Intents audited; no eval script yet |
+| M6 | Evals | Done: all 40 intents plus 3 injection cases, run end to end on the live site |
 | G1 | Streaming and tool trace | Done and live |
 | G2 | Preference memory | Partly: Genie sees the last five orders, so "my usual" has context |
 | G3 | Live tracking | Status changes are pushed over SSE to the orders panel beside the chat |
@@ -112,6 +114,34 @@ To check a running server with MCP Inspector (needs Node.js):
 python scripts/inspector_check.py https://twiggy-genie-e3ao.onrender.com
 ```
 
+## Evals
+
+`evals/run_evals.py` runs all 40 sample intents, plus 3 extra cases for restaurants with injected text, against a running server. Each case gets a fresh user and chats with Genie over HTTP, including the "yes". Every conversation is saved in `evals/results/`.
+
+```bash
+python evals/run_evals.py --url https://twiggy-genie-e3ao.onrender.com
+```
+
+<!-- RESULTS -->
+
+**How it scores.** Only facts count: the cart, the orders, the tool calls and the raw dataset. The checker does not import the app's own safety rules, and no AI judges the answers.
+
+**What each run taught us**
+
+1. *Baseline.* The model quietly raised a 30-minute limit to 40, stopped to ask "shall I add it?", and offered cuisines the city does not have. The first version of the checker missed the false offers and reported 39 of 43. Reading the passing answers revealed them, so the check was made stricter and the baseline rescored to 35.
+2. *After run 1.* Limits can now only get stricter, in code. A prompt change to "go through to the preview" caused a new failure: asked for chicken biryani, which Pune does not have, it previewed butter chicken without saying so.
+3. *After run 2.* Code now works out which named dishes cannot be ordered and blocks adding anything else until the user has been asked. Run 3 found the same silent swap for a restaurant that does not exist.
+4. *After run 3.* The same block now covers unknown restaurants.
+
+**Limits of these numbers**
+
+- We fixed problems found on these same intents, so expect lower results on new requests.
+- The model is not deterministic: a case can pass once and fail the next time. Each run is a single attempt per case.
+- The checks changed along the way. From run 3, open requests such as "jain food, gluten free" may take one question, which the script answers. "None are safe for you" was a correct answer that run 3 counted as a failure; the check accepts it from run 4.
+- Eight intents ask for things their city does not have (see [DATA_AUDIT.md](DATA_AUDIT.md)). They are the "not available" group, and a pass there means saying so honestly.
+- Cost is an estimate at paid prices (`evals/prices.json`). We ran on free tiers and paid nothing.
+- Free tiers have daily limits. When every model is exhausted, Genie apologises and takes no new requests until a limit resets.
+
 ## Deploy
 
 The `Dockerfile` runs the whole backend. Set `DATABASE_URL`; the host's `PORT` is used automatically. With Neon, use the direct connection string rather than the pooled one.
@@ -123,7 +153,7 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 | Date | Tool | Used for |
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
-| 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 code and tests (Claude Code) |
+| 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 and the evals (Claude Code) |
 
 ## More
 
