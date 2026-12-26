@@ -42,6 +42,12 @@ def bad_data(_: Request, __: DataError) -> JSONResponse:
     return JSONResponse({"code": "INVALID_INPUT", "message": "The request contains invalid characters."}, 422)
 
 
+@app.get("/ping")
+def ping() -> dict:
+    """For uptime monitors. It avoids the database so that frequent pings let Neon's free tier sleep."""
+    return {"status": "awake"}
+
+
 @app.get("/health")
 def health() -> dict:
     with db.tx() as conn:

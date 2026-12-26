@@ -104,6 +104,8 @@ python scripts/inspector_check.py http://localhost:8000
 
 The `Dockerfile` runs the whole backend. Set `DATABASE_URL`; the host's `PORT` is used automatically. With Neon, use the direct connection string rather than the pooled one.
 
+On free plans, point an uptime monitor at `/ping` to stop the app from sleeping. Do not use `/health` for this: it queries the database, which would keep Neon awake and use up its free compute hours.
+
 ## AI usage log
 
 | Date | Tool | Used for |

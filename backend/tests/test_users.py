@@ -103,3 +103,15 @@ def test_database_itself_blocks_mixed_restaurant_carts(client, sql):
             sql(add, (cart, "D0026", restaurant))
     with pytest.raises(psycopg.errors.UniqueViolation):
         sql("INSERT INTO carts (user_id) VALUES (%s)", (uid,))
+
+
+def test_ping_does_not_touch_the_database(client, monkeypatch):
+    from app import db
+
+    def no_database():
+        raise AssertionError("ping used the database")
+
+    monkeypatch.setattr(db, "tx", no_database)
+    assert client.get("/ping").json() == {"status": "awake"}
+    with pytest.raises(AssertionError):
+        client.get("/health")  # proves the trap works
