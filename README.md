@@ -136,7 +136,7 @@ python evals/run_evals.py --url https://twiggy-genie-e3ao.onrender.com
 | Tokens per conversation | 7223 | 7643 | 6675 | 5803 |
 | Estimated cost per conversation | $0.0024 | $0.0025 | $0.0021 | $0.0019 |
 
-On the 40 sample intents alone, the final run passed 38 of 40. A violation is an allergen, diet, closed-restaurant, stated-limit, address or total error, or an order placed without the required yes.
+On the 40 sample intents alone, the final run passed 38 of 40. A violation is an allergen, diet, closed-restaurant, stated price limit, address or total error, or an order placed without the required yes. Missing a stated delivery time counts as a failed task, not a violation; that happened once, in run 1.
 
 **Still failing in the final run:** "something nice" got two questions instead of one, and after correctly saying that Pune has no paneer biryani, Genie suggested a vegetable biryani, which Pune does not have either. Some passing refusals also name a dish we do not sell, such as "Chicken Fried Rice". The checker only catches false cuisines. Such a dish can never be ordered, because ordering needs a real dish id.
 
