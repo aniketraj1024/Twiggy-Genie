@@ -47,3 +47,30 @@ class Menu(BaseModel):
     dishes: list[Dish]
     hidden_by_profile: int
     note: str | None = None
+
+
+class Problem(BaseModel):
+    code: str
+    message: str
+
+
+class CartItem(BaseModel):
+    dish_id: str
+    name: str
+    unit_price: int
+    quantity: int
+    line_total: int
+    veg_type: str
+    spice_level: int
+    allergens: list[str]
+
+
+class Cart(BaseModel):
+    restaurant_id: str | None
+    restaurant_name: str | None
+    items: list[CartItem]
+    total: int
+    eta_minutes: int | None
+    max_total: int | None  # budget stated for this order: a hard limit
+    problems: list[Problem]  # anything that would stop this cart from being ordered
+    warnings: list[str]

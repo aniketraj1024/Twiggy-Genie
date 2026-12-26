@@ -2,10 +2,11 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
 
-from . import catalog
-from .schemas import Menu, SearchResult
-from .users import CurrentUser, Diet
+from . import carts, catalog
+from .schemas import Cart, Menu, SearchResult
+from .users import Budget, CurrentUser, Diet
 
 router = APIRouter(prefix="/api")
 
@@ -36,3 +37,34 @@ def menu(
 ) -> Menu:
     return catalog.get_menu(user["id"], restaurant_id, query=query, max_price=max_price,
                             min_spice=min_spice, max_spice=max_spice)
+
+
+class AddItem(BaseModel):
+    dish_id: str
+    quantity: int = Field(1, ge=0, le=carts.MAX_QUANTITY)
+    mode: Literal["add", "set"] = "add"
+    max_total: Budget | None = None
+
+
+class BudgetLimit(BaseModel):
+    max_total: Budget | None
+
+
+@router.get("/cart")
+def view_cart(user: CurrentUser) -> Cart:
+    return carts.view_cart(user["id"])
+
+
+@router.post("/cart/items")
+def add_item(body: AddItem, user: CurrentUser) -> Cart:
+    return carts.add_to_cart(user["id"], body.dish_id, body.quantity, body.mode, body.max_total)
+
+
+@router.put("/cart/budget")
+def set_cart_budget(body: BudgetLimit, user: CurrentUser) -> Cart:
+    return carts.set_budget(user["id"], body.max_total)
+
+
+@router.delete("/cart")
+def clear_cart(user: CurrentUser) -> Cart:
+    return carts.clear_cart(user["id"])
