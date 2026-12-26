@@ -6,7 +6,7 @@
 flowchart LR
   U[User] --> W["Genie web app (React) - planned"]
   W --> A["Genie agent - planned"]
-  A -->|MCP + user token| M["/mcp server - planned"]
+  A -->|MCP + user token| M["/mcp server"]
   X["Claude Desktop, Inspector, evaluators"] -->|MCP + user token| M
   W -->|REST| R[Commerce API]
   M --> S["Shared business rules"]
@@ -96,7 +96,7 @@ erDiagram
 - A cart with dishes from two restaurants is impossible (`cart_items` has composite foreign keys to both the cart's and the dish's restaurant).
 - One confirmation can create at most one order (`orders.confirmation_id` is unique).
 
-## How the MCP tools use the database (*planned*)
+## How the MCP tools use the database
 
 | Tool | Reads | Writes |
 |---|---|---|
@@ -120,6 +120,7 @@ Every query filters by the user id that came from the bearer token. No tool acce
 | `carts.py` | The cart, and `build_cart`, which re-runs every rule |
 | `orders.py` | Preview, place, track, cancel, simulator |
 | `api.py` | Thin REST routes over those services |
+| `mcp_server.py` | The eight MCP tools over the same services |
 | `schemas.py` | Typed outputs; an allowlist without restaurant descriptions |
 
 ## Why an unsafe order cannot be placed
@@ -130,6 +131,26 @@ Every query filters by the user id that came from the bearer token. No tool acce
 
 A stated budget is saved in its own transaction, so a refused attempt cannot be bypassed by retrying without it.
 
+## MCP request lifecycle
+
+1. The client sends `POST /mcp` with a bearer token and a tool name with arguments.
+2. The SDK's auth check calls `user_for_token()`, the same function as the REST API. No valid token means `401`, and no tool code runs.
+3. The SDK validates the arguments against the tool's input schema.
+4. The tool takes the user id from the verified token. No tool has a user id argument.
+5. The tool calls `catalog`, `carts` or `orders`, which apply the rules in a database transaction.
+6. The result is a typed model from `schemas.py`, sent as structured content. A broken rule becomes `isError: true` with a code and a message.
+
+The MCP app is a route in the FastAPI app, so it shares the connection pool. FastAPI's lifespan opens the pool, prepares the database, and starts the MCP session manager, then stops them in reverse order.
+
+## Orders above ₹2,000
+
+An AI can set any boolean argument, so a flag proves nothing. `place_order` therefore needs one of these:
+
+1. **The person's own answer.** If the client supports elicitation (protocol 2026-07-28), the server sends the question to the client, which shows it to the person. The answer comes back through the protocol, not as a tool argument.
+2. **A second id.** Otherwise the first attempt is always refused, and only that refusal reveals `second_confirmation_id`. It cannot be guessed, skipped, or used for another order.
+
+**What this does not prove.** In case 2, an AI that ignores its instructions could send the second id back without asking. In case 1 we trust the client to show the question to a person. No server can verify what happens inside someone else's assistant. Genie, our own client, will show a real button.
+
 ## Order lifecycle
 
 Stage times are fixed when the order is placed: accepted at 10% of prep time, preparing at 20%, out for delivery when the slowest dish is ready, delivered at the promised ETA. All are divided by `SIMULATION_SPEED`. Status is whichever stage the database clock has passed. Orders can be cancelled until they are out for delivery.
@@ -137,7 +158,8 @@ Stage times are fixed when the order is placed: accepted at 10% of prep time, pr
 ## Trade-offs
 
 - **Search filters in Python.** One city has at most 500 dishes, so loading them and using the same rule function as the cart is simple and safe. A larger catalogue would need filtering in SQL.
-- **`confirm_above_2000` is a flag.** The server can require it but cannot prove that a person agreed when another company's assistant is the client.
+- **Stateless MCP.** No sessions are kept in memory, so a restart disconnects nobody. The cost is that clients on the older protocol cannot receive the large-order prompt and use the second id instead.
+- **Bearer tokens instead of OAuth.** The contest contract needs a plain token. Clients that only support OAuth sign-in cannot connect.
 
 - **Plain SQL instead of an ORM.** Locks, constraints and transactions are visible in the code. The cost is no migration tool: changing a live table needs a manual `ALTER`.
 - **Opaque random tokens instead of JWTs.** They can be revoked at once by deleting a row. The cost is one database lookup per request.

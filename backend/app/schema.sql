@@ -101,8 +101,10 @@ CREATE TABLE IF NOT EXISTS confirmations (
     total            int NOT NULL,
     created_at       timestamptz NOT NULL DEFAULT now(),
     expires_at       timestamptz NOT NULL,
-    used_at          timestamptz               -- set once, in the same transaction as the order
+    used_at          timestamptz,              -- set once, in the same transaction as the order
+    second_id        text                      -- only for totals above Rs 2,000; revealed when place_order first refuses
 );
+ALTER TABLE confirmations ADD COLUMN IF NOT EXISTS second_id text;  -- for databases created before this column
 
 CREATE TABLE IF NOT EXISTS orders (
     id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -171,9 +171,15 @@ def test_above_2000_needs_a_second_confirmation(new_user):
     add(user, "D0001", 6)  # 2058
     p = preview(user)
     assert p["needs_second_confirmation"] and len(p["warnings"]) == 2
-    refused(place(user, p["confirmation_id"]), "SECOND_CONFIRMATION_REQUIRED")
+    assert "cn2_" not in str(p)  # the preview does not reveal the second id
+    first = place(user, p["confirmation_id"])
+    refused(first, "SECOND_CONFIRMATION_REQUIRED")
+    for fake in ("yes", "true", p["confirmation_id"]):
+        refused(place(user, p["confirmation_id"], second_confirmation_id=fake), "SECOND_CONFIRMATION_REQUIRED")
+    refused(place(user, p["confirmation_id"], approved_total=2058), "SECOND_CONFIRMATION_REQUIRED")  # not an API field
     assert no_orders(user)
-    assert place(user, p["confirmation_id"], confirm_above_2000=True).status_code == 201
+    second = first.json()["second_confirmation_id"]
+    assert place(user, p["confirmation_id"], second_confirmation_id=second).status_code == 201
 
 
 def test_exactly_2000_does_not(new_user, sql):

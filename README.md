@@ -8,9 +8,9 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 |---|---|---|
 | M1 | Auth and profiles | Done and tested. Carts and orders belong to one user |
 | M2 | Commerce API | Done and tested locally. Not deployed yet |
-| M3 | MCP server | Not started |
+| M3 | MCP server | Done and tested locally with the Python SDK client and MCP Inspector. Not deployed yet |
 | M4 | Genie agent | Not started |
-| M5 | Guardrails in code | Diet, allergens, budget, ₹2,000 and injection rules enforced in the backend and tested. MCP and agent checks follow with M3 and M4 |
+| M5 | Guardrails in code | Enforced in the backend and tested through REST and MCP. Agent checks follow with M4 |
 | M6 | Evals | Intents audited; no eval script yet |
 
 ## Setup
@@ -34,7 +34,37 @@ curl -X POST http://localhost:8000/api/eval/token \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 ```
 
-Each call creates a fresh user. Send the token as `Authorization: Bearer <token>`.
+Each call creates a fresh user. Send the token as `Authorization: Bearer <token>`, to both the REST API and the MCP server. It is valid for 7 days.
+
+## Connect over MCP
+
+- **URL:** `<base-url>/mcp` (locally `http://localhost:8000/mcp`). The public URL will be added here after deployment.
+- **Transport:** Streamable HTTP
+- **Auth:** header `Authorization: Bearer <token>`
+
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+
+**MCP Inspector** (tested):
+
+```bash
+npx @modelcontextprotocol/inspector@2.21.0 --cli --server-url http://localhost:8000/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
+```
+
+**Cursor** (`mcp.json`; not tested yet):
+
+```json
+{"mcpServers": {"twiggy": {"url": "http://localhost:8000/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
+```
+
+**Claude Code** (not tested yet):
+
+```bash
+claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Authorization: Bearer <token>"
+```
+
+Failed calls return `isError: true` with JSON text such as `{"code": "UNSAFE_DISH", "message": "..."}`.
+
+**Orders above ₹2,000.** If the client supports MCP elicitation, the server asks the person directly. Otherwise the first `place_order` is refused with a `second_confirmation_id`, to be sent back after the user confirms again. See [ARCHITECTURE.md](ARCHITECTURE.md#orders-above-2000) for what this does and does not prove.
 
 ## REST API
 
@@ -49,7 +79,7 @@ All of these need the bearer token. Errors look like `{"code": "UNSAFE_DISH", "m
 | `PUT /api/cart/budget` | Hard limit for this order; `null` removes it |
 | `DELETE /api/cart` | Empty the cart |
 | `POST /api/orders/preview` | Check everything and get a confirmation id |
-| `POST /api/orders` | `{confirmation_id, confirm_above_2000}` places the order |
+| `POST /api/orders` | `{confirmation_id, second_confirmation_id}` places the order |
 | `GET /api/orders`, `GET /api/orders/{id}` | Order history and tracking |
 | `POST /api/orders/{id}/cancel` | Allowed until the order is out for delivery |
 
@@ -64,12 +94,22 @@ cd backend
 TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/twiggy_test python -m pytest
 ```
 
+To check a running server with MCP Inspector (needs Node.js):
+
+```bash
+python scripts/inspector_check.py http://localhost:8000
+```
+
+## Deploy
+
+The `Dockerfile` runs the whole backend. Set `DATABASE_URL`; the host's `PORT` is used automatically. With Neon, use the direct connection string rather than the pooled one.
+
 ## AI usage log
 
 | Date | Tool | Used for |
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
-| 26 Dec 2026 | ChatGPT, Claude Code | Reviewing the design rules (ChatGPT); audit, schema, Milestones 1 and 2 code and tests (Claude Code) |
+| 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 3 code and tests (Claude Code) |
 
 ## More
 

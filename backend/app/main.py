@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg import DataError
+from starlette.routing import Route
 
-from . import api, db, users
+from . import api, db, mcp_server, users
 from .errors import RuleError
 
 
@@ -12,18 +14,26 @@ from .errors import RuleError
 async def lifespan(_: FastAPI):
     db.open_pool()
     db.init_db()
-    yield
+    # The MCP app is attached as a route, so its own startup code must be run from here.
+    async with mcp_server.mcp.session_manager.run():
+        yield
     db.close_pool()
 
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(users.router)
 app.include_router(api.router)
+# A plain route, not a mount: a mount at "/mcp" would redirect requests to "/mcp/".
+app.router.routes.append(Route("/mcp", mcp_server.http_app))
+# Safe to open to every origin: we use bearer tokens, never cookies, so another site
+# cannot act as a signed-in user. Browser-based MCP clients need it.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+                   expose_headers=["Mcp-Session-Id", "WWW-Authenticate"])
 
 
 @app.exception_handler(RuleError)
 def rule_error(_: Request, error: RuleError) -> JSONResponse:
-    return JSONResponse({"code": error.code, "message": error.message}, error.http_status)
+    return JSONResponse(error.body(), error.http_status)
 
 
 @app.exception_handler(DataError)

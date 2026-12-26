@@ -41,19 +41,41 @@ def preview_order(user_id, max_total: int | None = None) -> OrderPreview:
         view = build_cart(user, cart, rows)
         raise_first(view.problems)
         confirmation = conn.execute(
-            "INSERT INTO confirmations (id, user_id, cart_id, cart_fingerprint, total, expires_at)"
-            " VALUES (%s, %s, %s, %s, %s, now() + make_interval(mins => %s)) RETURNING id, expires_at",
+            "INSERT INTO confirmations (id, user_id, cart_id, cart_fingerprint, total, second_id, expires_at)"
+            " VALUES (%s, %s, %s, %s, %s, %s, now() + make_interval(mins => %s)) RETURNING id, expires_at",
             ("cnf_" + secrets.token_urlsafe(24), user_id, cart["id"], _fingerprint(user, cart, rows),
-             view.total, config.CONFIRMATION_TTL_MINUTES)).fetchone()
+             view.total, "cn2_" + secrets.token_urlsafe(24) if _is_large(view.total) else None,
+             config.CONFIRMATION_TTL_MINUTES)).fetchone()
         return OrderPreview(
             confirmation_id=confirmation["id"], expires_at=confirmation["expires_at"],
             restaurant_name=view.restaurant_name, items=view.items, total=view.total, eta_minutes=view.eta_minutes,
-            address=user["address"], needs_second_confirmation=view.total > config.SECOND_CONFIRMATION_ABOVE,
+            address=user["address"], needs_second_confirmation=_is_large(view.total),
             warnings=view.warnings)
 
 
-def place_order(user_id, confirmation_id: str, confirm_above_2000: bool = False) -> Order:
-    """All checks and all writes happen in one transaction: either everything is saved or nothing is."""
+def _is_large(total: int) -> bool:
+    return total > config.SECOND_CONFIRMATION_ABOVE
+
+
+def large_order_total(user_id, confirmation_id: str) -> int | None:
+    """The total, if this confirmation is usable and large enough to need a second confirmation."""
+    with tx() as conn:
+        row = conn.execute(
+            "SELECT total FROM confirmations WHERE id = %s AND user_id = %s AND used_at IS NULL AND expires_at > now()",
+            (confirmation_id, user_id)).fetchone()
+    return row["total"] if row and _is_large(row["total"]) else None
+
+
+def place_order(user_id, confirmation_id: str, second_confirmation_id: str | None = None,
+                approved_total: int | None = None) -> Order:
+    """All checks and all writes happen in one transaction: either everything is saved or nothing is.
+
+    A total above the limit needs ONE of:
+    - approved_total: the amount the person approved in a prompt our server sent to them.
+      Only server code may set this; it must never be exposed as a tool or API argument.
+    - second_confirmation_id: a secret that is only revealed when the first attempt is refused,
+      so a second step cannot be skipped or guessed.
+    """
     with tx() as conn:
         user = load_user(conn, user_id)
         # FOR UPDATE: a second request with the same id waits here, then finds used_at set.
@@ -73,10 +95,13 @@ def place_order(user_id, confirmation_id: str, confirm_above_2000: bool = False)
             raise RuleError("CART_CHANGED", "The cart, prices or address changed after the preview. Preview the order again and ask the user to confirm.")
         view = build_cart(user, cart, rows)
         raise_first(view.problems)  # e.g. the restaurant closed, or a new allergy was added to the profile
-        if view.total > config.SECOND_CONFIRMATION_ABOVE and not confirm_above_2000:
+        if (_is_large(view.total) and approved_total != view.total
+                and second_confirmation_id != confirmation["second_id"]):
             raise RuleError("SECOND_CONFIRMATION_REQUIRED", (
-                f"The total is ₹{view.total}, above ₹{config.SECOND_CONFIRMATION_ABOVE}. Ask the user to confirm this "
-                "amount again. Only if they clearly agree, retry with confirm_above_2000 set to true."))
+                f"Not ordered yet. The total is ₹{view.total}, above ₹{config.SECOND_CONFIRMATION_ABOVE}. STOP and ask "
+                "the user to confirm this amount again. Only after they reply yes, call place_order with the same "
+                "confirmation_id and this second_confirmation_id."),
+                second_confirmation_id=confirmation["second_id"], total=view.total)
 
         conn.execute("UPDATE confirmations SET used_at = now() WHERE id = %s", (confirmation_id,))
         conn.execute("UPDATE carts SET status = 'ordered' WHERE id = %s", (cart["id"],))

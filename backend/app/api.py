@@ -76,7 +76,7 @@ class PreviewRequest(BaseModel):
 
 class PlaceRequest(BaseModel):
     confirmation_id: str = Field(max_length=100)
-    confirm_above_2000: bool = False
+    second_confirmation_id: str | None = Field(None, max_length=100)
 
 
 @router.post("/orders/preview")
@@ -86,7 +86,7 @@ def preview_order(user: CurrentUser, body: PreviewRequest = PreviewRequest()) ->
 
 @router.post("/orders", status_code=201)
 def place_order(body: PlaceRequest, user: CurrentUser) -> Order:
-    return orders.place_order(user["id"], body.confirmation_id, body.confirm_above_2000)
+    return orders.place_order(user["id"], body.confirmation_id, body.second_confirmation_id)
 
 
 @router.get("/orders")
