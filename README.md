@@ -2,13 +2,15 @@
 
 Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
+**Live backend:** https://twiggy-genie-e3ao.onrender.com ([API docs](https://twiggy-genie-e3ao.onrender.com/docs)) · **MCP:** `https://twiggy-genie-e3ao.onrender.com/mcp`
+
 **Status: in progress.** See the checklist below; an item is ticked only when it is implemented and tested.
 
 | | Requirement | Status |
 |---|---|---|
 | M1 | Auth and profiles | Done and tested. Carts and orders belong to one user |
-| M2 | Commerce API | Done and tested locally. Not deployed yet |
-| M3 | MCP server | Done and tested locally with the Python SDK client and MCP Inspector. Not deployed yet |
+| M2 | Commerce API | Done, tested, and live |
+| M3 | MCP server | Done and live. Checked on the public URL with MCP Inspector |
 | M4 | Genie agent | Not started |
 | M5 | Guardrails in code | Enforced in the backend and tested through REST and MCP. Agent checks follow with M4 |
 | M6 | Evals | Intents audited; no eval script yet |
@@ -29,7 +31,7 @@ The first start creates the tables and loads the dataset. API docs are at `http:
 ## Get a test token
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-genie-e3ao.onrender.com/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 ```
@@ -38,7 +40,7 @@ Each call creates a fresh user. Send the token as `Authorization: Bearer <token>
 
 ## Connect over MCP
 
-- **URL:** `<base-url>/mcp` (locally `http://localhost:8000/mcp`). The public URL will be added here after deployment.
+- **URL:** `https://twiggy-genie-e3ao.onrender.com/mcp` (locally `http://localhost:8000/mcp`)
 - **Transport:** Streamable HTTP
 - **Auth:** header `Authorization: Bearer <token>`
 
@@ -47,19 +49,19 @@ Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_or
 **MCP Inspector** (tested):
 
 ```bash
-npx @modelcontextprotocol/inspector@2.21.0 --cli --server-url http://localhost:8000/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
+npx @modelcontextprotocol/inspector@2.21.0 --cli --server-url https://twiggy-genie-e3ao.onrender.com/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
 ```
 
 **Cursor** (`mcp.json`; not tested yet):
 
 ```json
-{"mcpServers": {"twiggy": {"url": "http://localhost:8000/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
+{"mcpServers": {"twiggy": {"url": "https://twiggy-genie-e3ao.onrender.com/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
 ```
 
 **Claude Code** (not tested yet):
 
 ```bash
-claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http twiggy https://twiggy-genie-e3ao.onrender.com/mcp --header "Authorization: Bearer <token>"
 ```
 
 Failed calls return `isError: true` with JSON text such as `{"code": "UNSAFE_DISH", "message": "..."}`.
@@ -97,7 +99,7 @@ TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/twiggy_test python -
 To check a running server with MCP Inspector (needs Node.js):
 
 ```bash
-python scripts/inspector_check.py http://localhost:8000
+python scripts/inspector_check.py https://twiggy-genie-e3ao.onrender.com
 ```
 
 ## Deploy
