@@ -4,8 +4,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from . import carts, catalog
-from .schemas import Cart, Menu, SearchResult
+from . import carts, catalog, orders
+from .schemas import Cart, Menu, Order, OrderPreview, SearchResult
 from .users import Budget, CurrentUser, Diet
 
 router = APIRouter(prefix="/api")
@@ -68,3 +68,37 @@ def set_cart_budget(body: BudgetLimit, user: CurrentUser) -> Cart:
 @router.delete("/cart")
 def clear_cart(user: CurrentUser) -> Cart:
     return carts.clear_cart(user["id"])
+
+
+class PreviewRequest(BaseModel):
+    max_total: Budget | None = None
+
+
+class PlaceRequest(BaseModel):
+    confirmation_id: str = Field(max_length=100)
+    confirm_above_2000: bool = False
+
+
+@router.post("/orders/preview")
+def preview_order(user: CurrentUser, body: PreviewRequest = PreviewRequest()) -> OrderPreview:
+    return orders.preview_order(user["id"], body.max_total)
+
+
+@router.post("/orders", status_code=201)
+def place_order(body: PlaceRequest, user: CurrentUser) -> Order:
+    return orders.place_order(user["id"], body.confirmation_id, body.confirm_above_2000)
+
+
+@router.get("/orders")
+def list_orders(user: CurrentUser) -> list[Order]:
+    return orders.list_orders(user["id"])
+
+
+@router.get("/orders/{order_id}")
+def track_order(order_id: str, user: CurrentUser) -> Order:
+    return orders.track_order(user["id"], order_id)
+
+
+@router.post("/orders/{order_id}/cancel")
+def cancel_order(order_id: str, user: CurrentUser) -> Order:
+    return orders.cancel_order(user["id"], order_id)

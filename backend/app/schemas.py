@@ -3,6 +3,8 @@
 These are allowlists: a database column that is not listed here is never sent.
 Restaurant descriptions are deliberately absent, because some contain prompt injections.
 """
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -74,3 +76,40 @@ class Cart(BaseModel):
     max_total: int | None  # budget stated for this order: a hard limit
     problems: list[Problem]  # anything that would stop this cart from being ordered
     warnings: list[str]
+
+
+class OrderPreview(BaseModel):
+    confirmation_id: str
+    expires_at: datetime
+    restaurant_name: str
+    items: list[CartItem]
+    total: int
+    eta_minutes: int
+    address: str
+    needs_second_confirmation: bool
+    warnings: list[str]
+
+
+class OrderItem(BaseModel):
+    dish_id: str
+    name: str
+    unit_price: int
+    quantity: int
+
+
+class StatusStep(BaseModel):
+    status: str
+    at: datetime
+
+
+class Order(BaseModel):
+    order_id: str
+    status: str
+    restaurant_name: str
+    items: list[OrderItem]
+    total: int
+    address: str
+    eta_minutes: int  # the promise made when the order was placed
+    minutes_left: int  # simulated minutes until delivery; 0 once delivered or cancelled
+    can_cancel: bool
+    history: list[StatusStep]

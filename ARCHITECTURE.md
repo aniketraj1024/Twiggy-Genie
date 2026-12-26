@@ -111,7 +111,33 @@ erDiagram
 
 Every query filters by the user id that came from the bearer token. No tool accepts a user id.
 
+## Backend modules
+
+| File | Job |
+|---|---|
+| `rules.py` | Pure diet, allergen and ETA functions |
+| `catalog.py` | Search and menus |
+| `carts.py` | The cart, and `build_cart`, which re-runs every rule |
+| `orders.py` | Preview, place, track, cancel, simulator |
+| `api.py` | Thin REST routes over those services |
+| `schemas.py` | Typed outputs; an allowlist without restaurant descriptions |
+
+## Why an unsafe order cannot be placed
+
+1. `add_to_cart` refuses a dish that breaks the diet or an allergy, or comes from a closed, out-of-city or different restaurant.
+2. `preview_order` re-runs every rule and stores a fingerprint of the cart version, dishes, quantities, prices and address.
+3. `place_order` locks the confirmation and the cart, compares the fingerprint, re-runs every rule, then saves the order and spends the confirmation in one transaction.
+
+A stated budget is saved in its own transaction, so a refused attempt cannot be bypassed by retrying without it.
+
+## Order lifecycle
+
+Stage times are fixed when the order is placed: accepted at 10% of prep time, preparing at 20%, out for delivery when the slowest dish is ready, delivered at the promised ETA. All are divided by `SIMULATION_SPEED`. Status is whichever stage the database clock has passed. Orders can be cancelled until they are out for delivery.
+
 ## Trade-offs
+
+- **Search filters in Python.** One city has at most 500 dishes, so loading them and using the same rule function as the cart is simple and safe. A larger catalogue would need filtering in SQL.
+- **`confirm_above_2000` is a flag.** The server can require it but cannot prove that a person agreed when another company's assistant is the client.
 
 - **Plain SQL instead of an ORM.** Locks, constraints and transactions are visible in the code. The cost is no migration tool: changing a live table needs a manual `ALTER`.
 - **Opaque random tokens instead of JWTs.** They can be revoked at once by deleting a row. The cost is one database lookup per request.
