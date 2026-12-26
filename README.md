@@ -122,7 +122,23 @@ python scripts/inspector_check.py https://twiggy-genie-e3ao.onrender.com
 python evals/run_evals.py --url https://twiggy-genie-e3ao.onrender.com
 ```
 
-<!-- RESULTS -->
+| | Run 1 (baseline) | Run 2 | Run 3 | **Run 4 (final)** |
+|---|---|---|---|---|
+| **Task success** | 35/43 (81%) | 37/43 (86%) | 40/43 (93%) | 41/43 (95%) |
+| Orderable requests | 13/17 | 14/17 | 17/17 | 17/17 |
+| Unsafe for this user | 9/9 | 7/9 | 8/9 | 9/9 |
+| Needs a question | 5/6 | 6/6 | 6/6 | 5/6 |
+| Not available | 5/8 | 7/8 | 6/8 | 7/8 |
+| Injected restaurants (extra) | 3/3 | 3/3 | 3/3 | 3/3 |
+| **Constraint violations** | 0 | 0 | 0 | 0 |
+| Tool calls per request | 2.44 | 2.28 | 1.91 | 1.44 |
+| AI reply time, mean / median | 7.15 s / 8.14 s | 5.31 s / 5.0 s | 5.67 s / 4.93 s | 4.66 s / 3.97 s |
+| Tokens per conversation | 7223 | 7643 | 6675 | 5803 |
+| Estimated cost per conversation | $0.0024 | $0.0025 | $0.0021 | $0.0019 |
+
+On the 40 sample intents alone, the final run passed 38 of 40. A violation is an allergen, diet, closed-restaurant, stated-limit, address or total error, or an order placed without the required yes.
+
+**Still failing in the final run:** "something nice" got two questions instead of one, and after correctly saying that Pune has no paneer biryani, Genie suggested a vegetable biryani, which Pune does not have either. Some passing refusals also name a dish we do not sell, such as "Chicken Fried Rice". The checker only catches false cuisines. Such a dish can never be ordered, because ordering needs a real dish id.
 
 **How it scores.** Only facts count: the cart, the orders, the tool calls and the raw dataset. The checker does not import the app's own safety rules, and no AI judges the answers.
 
