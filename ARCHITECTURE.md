@@ -1,11 +1,9 @@
 # Architecture
 
-> Written as the project is built. Parts marked *planned* do not exist yet.
-
 ```mermaid
 flowchart LR
-  U[User] --> W["Genie web app (React) - planned"]
-  W --> A["Genie agent - planned"]
+  U[User] --> W["Genie web app (React)"]
+  W --> A["Genie agent"]
   A -->|MCP + user token| M["/mcp server"]
   X["Claude Desktop, Inspector, evaluators"] -->|MCP + user token| M
   W -->|REST| R[Commerce API]
@@ -88,7 +86,7 @@ erDiagram
 | `cart_items` | Dishes and quantities |
 | `confirmations` | What `preview_order` promised: whose cart, exactly what, how much, until when |
 | `orders`, `order_items` | Permanent record, with names and prices copied at order time |
-| `chat_messages` | Genie's conversation history (*planned use*) |
+| `chat_messages` | Genie's conversation history |
 
 ### Guarantees made by the database itself
 
@@ -121,6 +119,7 @@ Every query filters by the user id that came from the bearer token. No tool acce
 | `orders.py` | Preview, place, track, cancel, simulator |
 | `api.py` | Thin REST routes over those services |
 | `mcp_server.py` | The eight MCP tools over the same services |
+| `genie.py`, `chat.py`, `llm.py` | The agent, its streaming endpoint, and the AI model client |
 | `schemas.py` | Typed outputs; an allowlist without restaurant descriptions |
 
 ## Why an unsafe order cannot be placed
@@ -149,7 +148,22 @@ An AI can set any boolean argument, so a flag proves nothing. `place_order` ther
 1. **The person's own answer.** If the client supports elicitation (protocol 2026-07-28), the server sends the question to the client, which shows it to the person. The answer comes back through the protocol, not as a tool argument.
 2. **A second id.** Otherwise the first attempt is always refused, and only that refusal reveals `second_confirmation_id`. It cannot be guessed, skipped, or used for another order.
 
-**What this does not prove.** In case 2, an AI that ignores its instructions could send the second id back without asking. In case 1 we trust the client to show the question to a person. No server can verify what happens inside someone else's assistant. Genie, our own client, will show a real button.
+**What this does not prove.** In case 2, an AI that ignores its instructions could send the second id back without asking. In case 1 we trust the client to show the question to a person. No server can verify what happens inside someone else's assistant. Genie, our own client, only sends the second id after another message from the person.
+
+## Genie
+
+Genie is an MCP client of our own `/mcp` endpoint, over HTTP and with the user's own token. For each message it gives the AI model the profile, the cart, the last five orders and seven tools, then loops: the model asks for a tool, Genie calls it, the model sees the result.
+
+**The confirmation gate is code.** The model is not given `place_order`. Genie calls it only if both are true:
+
+1. The last thing shown was an order preview. This is stored with that message, so any other reply cancels it.
+2. The user's next message is a clear yes. `is_yes()` accepts only messages made entirely of yes-words, so "yes but make it two" goes to the model instead.
+
+Previews and confirmations are written by code from tool results, so their numbers cannot be made up, and "yes" needs no AI call.
+
+**Ask or act.** The prompt says to act when the message names anything searchable (dish, cuisine, taste, budget), and to ask one question when it does not, or when it refers to an empty cart. This part is the model's judgement, so the evals measure it.
+
+**Model fallback.** Models are tried in order. One that is overloaded, silent for 15 seconds or out of quota is skipped for a while.
 
 ## Order lifecycle
 

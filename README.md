@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
-**Live backend:** https://twiggy-genie-e3ao.onrender.com ([API docs](https://twiggy-genie-e3ao.onrender.com/docs)) · **MCP:** `https://twiggy-genie-e3ao.onrender.com/mcp`
+**Live app:** https://twiggy-genie-e3ao.onrender.com (choose "Try it without an account", or sign up) · ([API docs](https://twiggy-genie-e3ao.onrender.com/docs)) · **MCP:** `https://twiggy-genie-e3ao.onrender.com/mcp`
 
 **Status: in progress.** See the checklist below; an item is ticked only when it is implemented and tested.
 
@@ -11,9 +11,13 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 | M1 | Auth and profiles | Done and tested. Carts and orders belong to one user |
 | M2 | Commerce API | Done, tested, and live |
 | M3 | MCP server | Done and live. Checked on the public URL with MCP Inspector |
-| M4 | Genie agent | Not started |
-| M5 | Guardrails in code | Enforced in the backend and tested through REST and MCP. Agent checks follow with M4 |
+| M4 | Genie agent | Done and live |
+| M5 | Guardrails in code | Enforced in the backend and tested through REST, MCP and Genie |
 | M6 | Evals | Intents audited; no eval script yet |
+| G1 | Streaming and tool trace | Done and live |
+| G2 | Preference memory | Partly: Genie sees the last five orders, so "my usual" has context |
+| G3 | Live tracking | Status changes are pushed over SSE to the orders panel beside the chat |
+| Bonus | Hinglish, voice | Hinglish works live. Voice uses the browser's speech features and is tested only with a simulated microphone |
 
 ## Setup
 
@@ -27,6 +31,12 @@ cd backend && uvicorn app.main:app --port 8000
 ```
 
 The first start creates the tables and loads the dataset. API docs are at `http://localhost:8000/docs`.
+
+To run Genie, also set `GEMINI_API_KEY` or `GROQ_API_KEY`. Build the web app once, and the server will serve it at `/`:
+
+```bash
+cd frontend && npm ci && npm run build
+```
 
 ## Get a test token
 
@@ -113,7 +123,7 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 | Date | Tool | Used for |
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
-| 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 3 code and tests (Claude Code) |
+| 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 code and tests (Claude Code) |
 
 ## More
 
