@@ -12,7 +12,7 @@ import httpx2
 
 from . import config
 
-TIMEOUT = httpx2.Timeout(45, connect=10)
+TIMEOUT = httpx2.Timeout(15, connect=5)  # silence for 15 s means this model is stuck: try the next
 MAX_WAIT = 20  # seconds we are willing to wait when every model is briefly rate limited
 
 
@@ -86,7 +86,7 @@ async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[s
                 return reply
             except (ModelError, httpx2.HTTPError) as error:
                 model.last_result = _safe_reason(error)
-                model.retry_at = time.time() + getattr(error, "pause", 15)
+                model.retry_at = time.time() + getattr(error, "pause", 300)  # no pause given: a timeout or network error
                 if spoke:  # half an answer is already on screen: another model would repeat it
                     raise NoModelAvailable("the reply was cut off") from error
         wait = min((m.retry_at for m in MODELS), default=float("inf")) - time.time()

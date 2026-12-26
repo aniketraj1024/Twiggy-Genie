@@ -5,8 +5,8 @@ from app import llm
 
 
 @pytest.fixture
-def model(monkeypatch):
-    m = llm.Model("gemini", "g", "http://127.0.0.1:1", "SECRET-KEY\n")  # a line break makes the header illegal
+def model(monkeypatch, fake_ai):
+    m = llm.Model("gemini", "g", fake_ai.url, "SECRET-KEY\n")  # a line break makes the header illegal
     monkeypatch.setattr(llm, "MODELS", [m])
     monkeypatch.setattr(llm, "MAX_WAIT", 0)
     return m
