@@ -176,6 +176,7 @@ def test_model_sees_profile_cart_and_past_orders(new_chat):
     c.say("yes")
     c.say("my usual?", {"text": "Mysore Masala Dosa again?"})
     system = c.ai.requests[-1]["messages"][0]["content"]
+    assert "Seafood" not in system and "Cuisines in Bengaluru right now: Chinese, Desserts, North Indian, South Indian, Street Food" in system
     for fact in ("diet veg", "allergies peanut", "₹400", "CART: empty", "Chaat Hub 1: 1 x Mysore Masala Dosa"):
         assert fact in system
 

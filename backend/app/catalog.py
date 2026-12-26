@@ -81,6 +81,12 @@ def _note(user: dict, shown: int, hidden: int, nothing_matched: str) -> str | No
     return nothing_matched
 
 
+def open_cuisines(city: str) -> list[str]:
+    with tx() as conn:
+        rows = conn.execute("SELECT DISTINCT cuisine FROM restaurants WHERE city = %s AND is_open ORDER BY cuisine", (city,))
+        return [r["cuisine"] for r in rows]
+
+
 def search_restaurants(
     user_id, *, query: str | None = None, cuisine: str | None = None, diet: str | None = None,
     exclude_allergens: list[str] | None = None, max_price: int | None = None, min_rating: float | None = None,

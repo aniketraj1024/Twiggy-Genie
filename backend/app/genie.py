@@ -17,7 +17,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from psycopg.types.json import Jsonb
 
-from . import config, llm, orders
+from . import catalog, config, llm, orders
 from .db import tx
 
 Emit = Callable[[dict], Awaitable[None]]
@@ -32,9 +32,11 @@ Reply in the user's language and style (English, Hindi or Hinglish). Be brief: o
 
 ACT OR ASK
 - If the request names a dish, cuisine, restaurant, taste, meal type, dietary need or budget, act: search, pick the
-  best match, add it, then call preview_order. Mention one alternative at most. Don't ask for permission to search.
+  best match, add it, then call preview_order. Mention one alternative at most.
+- Acting means going all the way to preview_order. Never stop after a search to ask "shall I add it?": the cart is easy to
+  change, and nothing is ordered until the user says yes. Only list options when they ask a question ("what", "which").
 - Ask exactly ONE short question, and call no tools, when there is nothing to act on: a vague wish such as "something
-  nice" or "I'm hungry", or words like "make it two", "swap it" or "remove it" while the cart is empty.
+  nice" or "I'm hungry", or words like "make it two", "swap it" or "remove it" while the cart is empty. Then ask what dish they mean.
 - "For two" means quantity 2.
 
 RULES
@@ -184,7 +186,8 @@ class Turn:
     async def think(self, history: list[dict]) -> None:
         _, cart = await self.call("view_cart", {}, quiet=True)
         past = await asyncio.to_thread(orders.list_orders, self.user["id"], 5)
-        system = {"role": "system", "content": SYSTEM_PROMPT + _situation(self.user, cart, past)}
+        cuisines = await asyncio.to_thread(catalog.open_cuisines, self.user["city"])
+        system = {"role": "system", "content": SYSTEM_PROMPT + _situation(self.user, cart, past, cuisines)}
         tools = [
             {"type": "function", "function": {
                 "name": t.name, "description": t.description, "parameters": _simple_schema(t.input_schema)}}
@@ -311,13 +314,14 @@ def _summary(tool: str, ok: bool, data: dict) -> str:
     return f"{data['status'].replace('_', ' ').capitalize()}, ₹{data['total']}"
 
 
-def _situation(user: dict, cart: dict, past: list) -> str:
+def _situation(user: dict, cart: dict, past: list, cuisines: list[str]) -> str:
     """Facts for this moment, so the model doesn't spend a tool call on them."""
     usual = [f"{o.restaurant_name}: " + ", ".join(f"{i.quantity} x {i.name}" for i in o.items) + f" ({o.status})" for o in past]
     return "\nNOW\n" + "\n".join([
         f"- Time in India: {datetime.now(IST):%A %H:%M}",
         f"- User: city {user['city']}, diet {user['diet']}, allergies {', '.join(user['allergens']) or 'none'}, "
         f"usual budget {'₹' + str(user['default_budget']) if user['default_budget'] else 'not set'}",
+        f"- Cuisines in {user['city']} right now: {', '.join(cuisines)}. No others exist there: never suggest any other.",
         f"- CART: {json.dumps(_compact(cart), ensure_ascii=False, separators=(',', ':')) if cart.get('items') else 'empty'}",
         f"- PAST ORDERS, newest first: {'; '.join(usual) or 'none'}",
     ])

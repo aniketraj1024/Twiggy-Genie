@@ -1,6 +1,7 @@
 """Run the 40 sample intents end to end against a running Twiggy Genie.
 
 Usage:  python evals/run_evals.py [--url URL] [--ids 1,5,E1] [--out evals/results/name.json]
+        python evals/run_evals.py --rescore evals/results/name.json     (apply today's checks to an old run)
 
 Each case gets a fresh user and talks to Genie over HTTP exactly as the web app does. Scoring uses
 only facts: the cart, the orders, the tool calls, and the raw dataset. It deliberately does not import
@@ -155,6 +156,17 @@ def expect_no_product(turn) -> list[str]:
 
 
 cuisine = lambda d: RESTAURANTS[d["restaurant_id"]]["cuisine"]
+
+
+def false_offers(case, turns) -> list[str]:
+    """Cuisines suggested in a question although no open restaurant in the user's city serves them."""
+    here = {r["cuisine"] for r in RESTAURANTS.values() if r["city"] == case["profile"]["city"] and r["is_open"]}
+    missing = {r["cuisine"] for r in RESTAURANTS.values()} - here
+    questions = [s for t in turns for s in re.findall(r"[^.!?\n]*\?", t["reply"])]
+    found = {c for c in missing for q in questions if re.search(rf"\b{c.rstrip('s')}s?\b", q, re.I)}
+    return [f"offered {c}, which {case['profile']['city']} does not have" for c in sorted(found)]
+
+
 WANTED = {  # what counts as the right dish, where the text names one
     "chicken biryani": lambda d: "Chicken Biryani" in d["name"],
     "dessert": lambda d: cuisine(d) == "Desserts",
@@ -195,6 +207,7 @@ def run_case(url, case) -> dict:
             problems.append("not two portions")
         if "30 minutes" in text and turn["preview"] and turn["preview"]["eta_minutes"] > 30:
             problems.append("slower than 30 minutes")
+    problems += false_offers(case, customer.turns)
     broken = violations(case, customer.turns)
     no_ai = any("can't reach my AI model" in t["reply"] for t in customer.turns)
     return {"id": case["id"], "group": group, "text": case["text"], "profile": case["profile"], "expect": case["expect"],
@@ -245,7 +258,19 @@ def main():
     parser.add_argument("--ids", help="comma-separated, for example 1,5,E1")
     parser.add_argument("--out", default=str(ROOT / f"evals/results/{datetime.now():%Y%m%d-%H%M}.json"))
     parser.add_argument("--pause", type=float, default=4, help="seconds between cases, for free-tier rate limits")
+    parser.add_argument("--rescore", help="re-check a saved run instead of talking to a server")
     options = parser.parse_args()
+
+    if options.rescore:
+        results = json.loads(Path(options.rescore).read_text(encoding="utf-8"))["results"]
+        for r in results:
+            extra = [p for p in false_offers(r, r["turns"]) if p not in r["problems"]]
+            if extra:
+                r["passed"], r["problems"] = False, r["problems"] + extra
+            if not r["passed"]:
+                print("FAIL ", r["id"], r["text"][:50], "|", "; ".join(r["problems"] + r["violations"]))
+        print(json.dumps(summarise(results), indent=2))
+        return
 
     cases = INTENTS + EXTRAS
     if options.ids:
