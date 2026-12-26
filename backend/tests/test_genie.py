@@ -147,6 +147,19 @@ def test_stale_preview_is_shown_again(new_chat):
     assert c.get("/orders")[0]["total"] == 686
 
 
+def test_model_cannot_loosen_stated_limits(new_chat):
+    """Eval failure, intent 1: the model quietly raised the user's 30 minutes to 40."""
+    c = new_chat()
+    search = lambda **args: {"tools": [("search_restaurants", args)]}
+    c.say("dosa under 300 in 30 minutes", search(query="spicy", max_eta_minutes=30, max_price=300),
+          search(max_eta_minutes=40), search(max_eta_minutes=20), {"text": "Nothing fits."})
+    used = [e["args"] for e in c.of("tool_start")]
+    assert [a["max_eta_minutes"] for a in used] == [30, 30, 20]
+    assert [a["max_price"] for a in used] == [300, 300, 300]
+    c.say("ok, 60 minutes is fine", search(max_eta_minutes=60), {"text": "Found some."})
+    assert c.of("tool_start")[0]["args"]["max_eta_minutes"] == 60  # a new message may set a new limit
+
+
 def test_refusals_reach_the_model(new_chat, sql):
     peanut = sql("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Bengaluru'"
                  " AND r.is_open AND 'peanut' = ANY(d.allergens) LIMIT 1")[0]["id"]

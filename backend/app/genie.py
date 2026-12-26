@@ -41,6 +41,7 @@ RULES
 - Results are already filtered for the saved diet and allergies. If the user mentions another allergy or restriction now,
   pass it in exclude_allergens or diet.
 - A price limit such as "under 300" is for the whole order: pass it as max_price when searching and max_total when adding.
+- Never loosen a limit that the user stated (price, time, spice). If nothing fits, say so and ask what to change.
 - If a search finds nothing, read its note. Say plainly whether the item is unavailable in their city or unsafe for them.
   Then offer a real alternative that you found with another search. Don't add a different kind of dish without asking first.
 - If a named restaurant is not found, say so. Never quietly use another one.
@@ -130,6 +131,7 @@ class Turn:
     def __init__(self, user: dict, token: str, session_id, text: str, emit: Emit):
         self.user, self.token, self.session_id, self.text, self.emit = user, token, session_id, text, emit
         self.new: list[dict] = [{"role": "user", "content": text}]  # saved together when the turn ends
+        self.limits: dict[str, float] = {}  # the strictest limits searched with during this message
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
 
     async def run(self) -> None:
@@ -227,7 +229,20 @@ class Turn:
                 raise ValueError
         except ValueError:
             return False, {"code": "INVALID_INPUT", "message": "The arguments were not a valid JSON object."}
+        if name == "search_restaurants":
+            self._keep_limits(args)
         return await self.call(name, args)
+
+    def _keep_limits(self, args: dict) -> None:
+        """Within one user message, a price or time limit can become stricter but never looser.
+
+        Found by our evals: when nothing arrived in 30 minutes, the model searched again with 40
+        and offered the result without telling the user.
+        """
+        for key in ("max_price", "max_eta_minutes"):
+            stated = [v for v in (args.get(key), self.limits.get(key)) if isinstance(v, (int, float)) and v > 0]
+            if stated:
+                args[key] = self.limits[key] = min(stated)
 
     def _count(self, reply: llm.Reply) -> None:
         self.stats["model_calls"] += 1

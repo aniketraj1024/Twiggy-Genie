@@ -98,6 +98,11 @@ def search_restaurants(
     matched = [r for r in rows if _wanted(
         r, query=query, cuisine=cuisine, max_price=max_price, min_rating=min_rating,
         max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice)]
+    nothing = f"Nothing at an open restaurant in {user['city']} matches this request."
+    if query and not any(_matches_text(query, r["name"], r["restaurant_name"], r["cuisine"]) for r in rows):
+        # Tell "no such name" apart from "the other filters are too strict"
+        nothing += (f" No dish, restaurant or cuisine there is called '{query}'. 'query' only matches names: "
+                    "for a taste or a need, leave it out and use the other filters.")
     safe = sorted((r for r in matched if _is_safe(r, user, diet, extra)), key=SORTS[sort])
 
     by_restaurant: dict[str, list[dict]] = {}  # keeps the order of each restaurant's best dish
@@ -112,8 +117,7 @@ def search_restaurants(
         ],
         total_restaurants=len(by_restaurant),
         hidden_by_profile=len(matched) - len(safe),
-        note=_note(user, len(safe), len(matched) - len(safe),
-                   f"Nothing at an open restaurant in {user['city']} matches this request."),
+        note=_note(user, len(safe), len(matched) - len(safe), nothing),
     )
 
 

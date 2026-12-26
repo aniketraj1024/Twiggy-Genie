@@ -58,6 +58,14 @@ def test_query_words_must_match_one_field(new_user):
     assert found and all("Chicken Biryani" in d["name"] for d in found)
 
 
+def test_note_explains_a_query_that_is_not_a_name(new_user):
+    user = new_user("veg")
+    note = user.get("/restaurants", params={"query": "spicy", "min_spice": 3}).json()["note"]
+    assert "is called 'spicy'" in note and "use the other filters" in note
+    too_strict = user.get("/restaurants", params={"query": "dosa", "max_price": 5}).json()["note"]
+    assert "matches this request" in too_strict and "is called" not in too_strict  # the name exists, so the filters are the reason
+
+
 def test_sorting(new_user):
     user = new_user()
     prices = [d["price"] for d in dishes(user.get("/restaurants", params={"sort": "price", "limit": 1}).json())]

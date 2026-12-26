@@ -99,7 +99,8 @@ def tool(*, read_only: bool = False, destructive: bool = False):
 
 DishId = Annotated[str, Field(description="Dish id from search_restaurants or get_menu, for example D0001")]
 Query = Annotated[str | None, Field(max_length=100, description=(
-    "Words from a dish, restaurant or cuisine name, for example 'paneer biryani'. Leave out for anything."))]
+    "Part of a dish, restaurant or cuisine NAME, for example 'paneer biryani'. Not for tastes such as 'spicy' or "
+    "'light', or for 'vegetarian': use the other filters. Leave out to see anything."))]
 MaxPrice = Annotated[int | None, Field(gt=0, description="Highest price of a single dish, in rupees")]
 MinSpice = Annotated[int | None, Field(ge=0, le=5, description="0 = not spicy, 5 = very hot. Use 3 or more for 'spicy'")]
 MaxSpice = Annotated[int | None, Field(ge=0, le=5, description="Use 2 or less for 'mild' or 'light'")]
