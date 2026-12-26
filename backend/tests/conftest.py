@@ -37,3 +37,22 @@ def sql(client):
             return cur.fetchall() if cur.description else None
 
     return run
+
+
+class Api:
+    """A signed-in user for tests."""
+
+    def __init__(self, client, token):
+        self.client, self.headers = client, {"Authorization": f"Bearer {token}"}
+
+    def __getattr__(self, method):
+        return lambda path, **kw: getattr(self.client, method)("/api" + path, headers=self.headers, **kw)
+
+
+@pytest.fixture
+def new_user(client):
+    def make(diet="nonveg", allergens=(), city="Bengaluru", budget=None):
+        body = {"diet": diet, "allergens": list(allergens), "city": city, "budget": budget}
+        return Api(client, client.post("/api/eval/token", json=body).json()["token"])
+
+    return make

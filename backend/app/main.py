@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-from . import db, users
+from . import api, db, users
+from .errors import RuleError
 
 
 @asynccontextmanager
@@ -15,6 +17,12 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(users.router)
+app.include_router(api.router)
+
+
+@app.exception_handler(RuleError)
+def rule_error(_: Request, error: RuleError) -> JSONResponse:
+    return JSONResponse({"code": error.code, "message": error.message}, error.http_status)
 
 
 @app.get("/health")

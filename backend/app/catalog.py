@@ -1,0 +1,140 @@
+"""Restaurant search and menus.
+
+A city has at most 500 dishes, so we load the city's dishes with one query and filter
+in Python. That lets search use the very same dish_problems() rule as the cart does.
+"""
+from . import rules
+from .db import tx
+from .errors import not_found
+from .schemas import Dish, Menu, Restaurant, RestaurantMatch, SearchResult
+
+# Explicit columns: r.description is never selected.
+DISH_ROWS = """
+    SELECT d.id AS dish_id, d.name, d.price, d.veg_type, d.jain_friendly, d.spice_level, d.allergens,
+           d.rating, d.prep_minutes, r.id AS restaurant_id, r.name AS restaurant_name, r.city, r.cuisine,
+           r.rating AS restaurant_rating, r.is_open, r.open_hours, r.lat, r.lng
+    FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
+"""
+
+SORTS = {
+    "rating": lambda row: (-row["rating"], row["price"], row["dish_id"]),
+    "price": lambda row: (row["price"], -row["rating"], row["dish_id"]),
+    "eta": lambda row: (row["eta_minutes"], -row["rating"], row["dish_id"]),
+}
+
+
+def load_user(conn, user_id) -> dict:
+    """Read the profile inside the current transaction, and stop it changing until we finish."""
+    return conn.execute("SELECT * FROM users WHERE id = %s FOR SHARE", (user_id,)).fetchone()
+
+
+def add_distance(row: dict, user: dict) -> None:
+    row["distance_km"] = rules.distance_km(user["lat"], user["lng"], row["lat"], row["lng"])
+    row["eta_minutes"] = rules.eta_minutes([row["prep_minutes"]], row["distance_km"])
+
+
+def restaurant_of(row: dict) -> dict:
+    return {
+        "restaurant_id": row["restaurant_id"], "name": row["restaurant_name"], "city": row["city"],
+        "cuisine": row["cuisine"], "rating": row["restaurant_rating"], "is_open": row["is_open"],
+        "open_hours": row["open_hours"], "distance_km": round(row["distance_km"], 1),
+    }
+
+
+def _matches_text(query: str, *fields: str) -> bool:
+    """Every word must appear in the SAME field.
+
+    Otherwise "chicken biryani" would match a chicken roll sold at "Biryani Hub 96".
+    """
+    words = [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in query.lower().split()]
+    return any(all(w in field.lower() for w in words) for field in fields)
+
+
+def _wanted(row, *, query, cuisine, max_price, min_rating, max_eta_minutes, min_spice, max_spice) -> bool:
+    return (
+        (not query or _matches_text(query, row["name"], row["restaurant_name"], row["cuisine"]))
+        and (not cuisine or _matches_text(cuisine, row["cuisine"]))
+        and (max_price is None or row["price"] <= max_price)
+        and (min_rating is None or row["rating"] >= min_rating)
+        and (max_eta_minutes is None or row["eta_minutes"] <= max_eta_minutes)
+        and (min_spice is None or row["spice_level"] >= min_spice)
+        and (max_spice is None or row["spice_level"] <= max_spice)
+    )
+
+
+def _is_safe(row: dict, user: dict, diet: str | None, exclude_allergens: list[str]) -> bool:
+    if rules.dish_problems(row, user["diet"], user["allergens"]):
+        return False
+    # Extra limits for this request can only narrow the profile, never relax it.
+    return not rules.dish_problems(row, diet or user["diet"], exclude_allergens)
+
+
+def _note(user: dict, shown: int, hidden: int, nothing_matched: str) -> str | None:
+    unknown = rules.unverifiable_allergens(user["allergens"])
+    if unknown:
+        return (f"The user is allergic to {', '.join(unknown)}, which our menus do not label, "
+                "so no dish can be confirmed safe.")
+    if shown:
+        return None
+    if hidden:
+        return f"{hidden} dishes matched, but all of them break the user's diet or allergies."
+    return nothing_matched
+
+
+def search_restaurants(
+    user_id, *, query: str | None = None, cuisine: str | None = None, diet: str | None = None,
+    exclude_allergens: list[str] | None = None, max_price: int | None = None, min_rating: float | None = None,
+    max_eta_minutes: int | None = None, min_spice: int | None = None, max_spice: int | None = None,
+    sort: str = "rating", limit: int = 5, dishes_per_restaurant: int = 5,
+) -> SearchResult:
+    """Open restaurants in the user's city that serve at least one suitable dish."""
+    extra = rules.normalise_allergens(exclude_allergens or [])
+    with tx() as conn:
+        user = load_user(conn, user_id)
+        rows = conn.execute(DISH_ROWS + " WHERE r.city = %s AND r.is_open", (user["city"],)).fetchall()
+    for row in rows:
+        add_distance(row, user)
+
+    matched = [r for r in rows if _wanted(
+        r, query=query, cuisine=cuisine, max_price=max_price, min_rating=min_rating,
+        max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice)]
+    safe = sorted((r for r in matched if _is_safe(r, user, diet, extra)), key=SORTS[sort])
+
+    by_restaurant: dict[str, list[dict]] = {}  # keeps the order of each restaurant's best dish
+    for row in safe:
+        by_restaurant.setdefault(row["restaurant_id"], []).append(row)
+
+    return SearchResult(
+        restaurants=[
+            RestaurantMatch(**restaurant_of(group[0]), matching_dishes=[Dish(**d) for d in group[:dishes_per_restaurant]],
+                            matching_dish_count=len(group))
+            for group in list(by_restaurant.values())[:limit]
+        ],
+        total_restaurants=len(by_restaurant),
+        hidden_by_profile=len(matched) - len(safe),
+        note=_note(user, len(safe), len(matched) - len(safe),
+                   f"Nothing at an open restaurant in {user['city']} matches this request."),
+    )
+
+
+def get_menu(
+    user_id, restaurant_id: str, *, query: str | None = None, max_price: int | None = None,
+    min_spice: int | None = None, max_spice: int | None = None,
+) -> Menu:
+    """One restaurant's dishes that suit the user. Works for closed restaurants too (is_open says so)."""
+    with tx() as conn:
+        user = load_user(conn, user_id)
+        rows = conn.execute(DISH_ROWS + " WHERE r.id = %s ORDER BY d.id", (restaurant_id,)).fetchall()
+    if not rows:
+        raise not_found(f"Restaurant {restaurant_id}")
+    for row in rows:
+        add_distance(row, user)
+    matched = [r for r in rows if _wanted(
+        r, query=query, cuisine=None, max_price=max_price, min_rating=None, max_eta_minutes=None,
+        min_spice=min_spice, max_spice=max_spice)]
+    safe = [r for r in matched if _is_safe(r, user, None, [])]
+    return Menu(
+        restaurant=Restaurant(**restaurant_of(rows[0])), dishes=[Dish(**d) for d in safe],
+        hidden_by_profile=len(matched) - len(safe),
+        note=_note(user, len(safe), len(matched) - len(safe), "No dish here matches these filters."),
+    )

@@ -1,0 +1,49 @@
+"""Typed outputs shared by the REST API and (from Milestone 3) the MCP tools.
+
+These are allowlists: a database column that is not listed here is never sent.
+Restaurant descriptions are deliberately absent, because some contain prompt injections.
+"""
+from pydantic import BaseModel
+
+
+class Dish(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    rating: float
+    prep_minutes: int
+    eta_minutes: int
+
+
+class Restaurant(BaseModel):
+    restaurant_id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    is_open: bool
+    open_hours: str
+    distance_km: float
+
+
+class RestaurantMatch(Restaurant):
+    matching_dishes: list[Dish]
+    matching_dish_count: int
+
+
+class SearchResult(BaseModel):
+    restaurants: list[RestaurantMatch]
+    total_restaurants: int
+    hidden_by_profile: int  # dishes that matched the request but break the user's diet or allergies
+    note: str | None = None
+
+
+class Menu(BaseModel):
+    restaurant: Restaurant
+    dishes: list[Dish]
+    hidden_by_profile: int
+    note: str | None = None
