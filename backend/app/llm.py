@@ -53,6 +53,20 @@ MODELS = [
 ]
 
 
+def _safe_reason(error: Exception) -> str:
+    """Shown on the status page, so it must never contain a key.
+
+    A library's own message can quote the request, headers included, so only its type is kept.
+    Provider replies are kept, with our keys removed in case one is echoed back.
+    """
+    if not isinstance(error, ModelError):
+        return type(error).__name__
+    text = str(error)
+    for model in MODELS:
+        text = text.replace(model.key, "[key]")
+    return text[:300]
+
+
 async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[str], Awaitable[None]]) -> Reply:
     """Ask the first available model. on_text receives the reply piece by piece."""
     spoke = False
@@ -71,7 +85,7 @@ async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[s
                 model.last_result = "ok"
                 return reply
             except (ModelError, httpx2.HTTPError) as error:
-                model.last_result = str(error)[:300] or type(error).__name__
+                model.last_result = _safe_reason(error)
                 model.retry_at = time.time() + getattr(error, "pause", 15)
                 if spoke:  # half an answer is already on screen: another model would repeat it
                     raise NoModelAvailable("the reply was cut off") from error
