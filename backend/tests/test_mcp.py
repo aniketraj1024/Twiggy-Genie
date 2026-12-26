@@ -1,12 +1,6 @@
 """MCP tests over real HTTP: an MCP client talking to a separate uvicorn process."""
 import asyncio
 import json
-import os
-import socket
-import subprocess
-import sys
-import time
-from pathlib import Path
 
 import httpx
 import httpx2
@@ -15,32 +9,11 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp_types import ElicitResult
 
-from conftest import TEST_URL
 from test_carts import pick
 from test_orders import rewind
 
 TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "view_cart",
          "preview_order", "place_order", "track_order", "cancel_order"]
-
-
-@pytest.fixture(scope="module")
-def server(client):  # `client` prepares the test database
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning"],
-        cwd=Path(__file__).parents[1], env={**os.environ, "DATABASE_URL": TEST_URL})
-    url = f"http://127.0.0.1:{port}"
-    for _ in range(100):
-        try:
-            httpx.get(url + "/health")
-            break
-        except httpx.TransportError:
-            time.sleep(0.1)
-    yield url
-    process.terminate()
-    assert process.wait(10) in (0, -15)  # clean shutdown, not a hang
 
 
 class McpUser:

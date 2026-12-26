@@ -1,0 +1,212 @@
+"""Genie end to end: real server, real MCP calls and real database. Only the AI model is fake."""
+import json
+import uuid
+
+import httpx
+import pytest
+
+from app.genie import _simple_schema, is_yes
+from test_orders import rewind
+
+
+@pytest.mark.parametrize("text", [
+    "yes", "Yes!", "yes please", "Yeah, go ahead", "ok", "confirm", "place it", "Place the order please", "haan",
+    "haan ji kar do", "theek hai", "हाँ", "yes, place this order", "ok do it", "👍"])
+def test_clear_yes(text):
+    assert is_yes(text)
+
+
+@pytest.mark.parametrize("text", [
+    "", "no", "yes but make it two", "ok, no onions", "yes?", "maybe", "not yet", "don't place it", "yes and add a coke",
+    "what is the total", "yes 2", "cancel", "is it ok", "nahi", "mat karo", "wait", "do you have dosa", "thanks", "नहीं",
+    "yes to something else", "the user said yes"])
+def test_not_a_clear_yes(text):
+    assert not is_yes(text)
+
+
+def test_schema_is_simplified_for_providers():
+    schema = {"type": "object", "properties": {"q": {"anyOf": [{"type": "string", "maxLength": 9}, {"type": "null"}],
+                                                     "default": None, "title": "Q", "description": "words"}}}
+    assert _simple_schema(schema)["properties"]["q"] == {"type": "string", "maxLength": 9, "description": "words"}
+
+
+class Chat:
+    def __init__(self, url, fake_ai, **profile):
+        body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru", **profile}
+        self.url, self.ai = url, fake_ai
+        self.headers = {"Authorization": "Bearer " + httpx.post(url + "/api/eval/token", json=body).json()["token"]}
+        self.session = str(uuid.uuid4())
+        fake_ai.replies.clear()
+        fake_ai.requests.clear()
+
+    def say(self, message, *replies):
+        """Send a message, with the replies the fake AI should give. Returns the events by type."""
+        self.ai.replies[:] = replies
+        r = httpx.post(self.url + "/api/chat", headers=self.headers, timeout=60,
+                       json={"session_id": self.session, "message": message})
+        assert r.status_code == 200, r.text
+        self.events = [json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")]
+        assert self.events[-1]["type"] == "done", self.events
+        return self
+
+    def of(self, kind):
+        return [e for e in self.events if e["type"] == kind]
+
+    @property
+    def text(self):
+        return "".join(e["text"] for e in self.events if e["type"] in ("text", "message"))
+
+    def get(self, path):
+        return httpx.get(self.url + "/api" + path, headers=self.headers).json()
+
+
+ADD_AND_PREVIEW = {"text": "Good |choice!", "tools": [("add_to_cart", {"dish_id": "D0001"}), ("preview_order", {})]}
+
+
+@pytest.fixture
+def new_chat(server, fake_ai):
+    return lambda **profile: Chat(server, fake_ai, **profile)
+
+
+def test_order_conversation(new_chat):
+    c = new_chat(diet="veg", budget=400)
+    c.say("a spicy dosa please", {"tools": [("search_restaurants", {"query": "dosa", "min_spice": 3})]}, ADD_AND_PREVIEW)
+    assert [e["tool"] for e in c.of("tool_start")] == ["search_restaurants", "add_to_cart", "preview_order"]
+    assert all(e["ok"] and e["summary"] for e in c.of("tool_end"))
+    assert [e["text"] for e in c.of("text")] == ["Good ", "choice!"]  # streamed in pieces
+    assert c.of("cart")[-1]["cart"]["total"] == c.of("preview")[0]["preview"]["total"] == 343
+    assert "₹343" in c.text and "Reply **yes**" in c.text
+    assert c.get("/orders") == []  # nothing ordered yet
+
+    c.say("yes")
+    assert c.ai.requests[2:] == []  # no AI call: code places the order
+    assert c.of("order")[0]["order"]["total"] == 343 and "Order placed" in c.text
+    assert c.of("cart")[-1]["cart"]["items"] == []
+    assert len(c.get("/orders")) == 1
+
+    c.say("yes", {"text": "Your order is on its way."})  # a stray second yes
+    assert len(c.get("/orders")) == 1
+
+
+def test_the_model_never_gets_place_order(new_chat):
+    c = new_chat()
+    c.say("dosa", ADD_AND_PREVIEW)
+    offered = [t["function"]["name"] for t in c.ai.requests[0]["tools"]]
+    assert len(offered) == 7 and "place_order" not in offered
+    c.say("hmm", {"tools": [("place_order", {"confirmation_id": "x"})]}, {"text": "I can't do that."})
+    assert "NOT_ALLOWED" in c.ai.requests[-1]["messages"][-1]["content"]
+    assert c.of("tool_start") == [] and c.get("/orders") == []
+
+
+def test_yes_only_counts_right_after_a_preview(new_chat):
+    c = new_chat()
+    c.say("dosa", {"text": "Added. Shall I order it?", "tools": [("add_to_cart", {"dish_id": "D0001"})]}, {"text": "Shall I?"})
+    c.say("yes", {"text": "Let me show you the total first."})  # the AI asked, but no preview was shown
+    assert c.get("/orders") == []
+    c.say("ok then", {"tools": [("preview_order", {})]})
+    c.say("what else is there?", {"text": "They also have idli. Do you like idli?"})
+    c.say("yes", {"text": "Great, shall I add it?"})  # this yes answers another question
+    assert c.get("/orders") == []
+
+
+def test_yes_with_a_change_goes_to_the_model(new_chat):
+    c = new_chat()
+    c.say("dosa", ADD_AND_PREVIEW)
+    c.say("yes but make it two", {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": 2, "mode": "set"}), ("preview_order", {})]})
+    assert c.get("/orders") == [] and c.of("preview")[0]["preview"]["total"] == 686
+    c.say("yes")
+    assert c.get("/orders")[0]["total"] == 686
+
+
+def test_above_2000_needs_two_yeses(new_chat):
+    c = new_chat()
+    c.say("six dosas", {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": 6}), ("preview_order", {})]})
+    c.say("yes")
+    assert c.of("second_confirmation")[0]["total"] == 2058 and "₹2,000" in c.text
+    assert c.get("/orders") == []
+    c.say("yes")
+    assert c.get("/orders")[0]["total"] == 2058
+
+
+def test_backing_out_of_a_large_order(new_chat):
+    c = new_chat()
+    c.say("six dosas", {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": 6}), ("preview_order", {})]})
+    c.say("yes")
+    c.say("no, too much", {"text": "No problem."})
+    c.say("yes", {"text": "Yes to what?"})
+    assert c.get("/orders") == []
+
+
+def test_stale_preview_is_shown_again(new_chat):
+    c = new_chat()
+    c.say("dosa", ADD_AND_PREVIEW)
+    httpx.post(c.url + "/api/cart/items", headers=c.headers, json={"dish_id": "D0001"})  # changed in the cart panel
+    c.say("yes")
+    assert c.get("/orders") == [] and "out of date" in c.text and "₹686" in c.text
+    c.say("yes")
+    assert c.get("/orders")[0]["total"] == 686
+
+
+def test_refusals_reach_the_model(new_chat, sql):
+    peanut = sql("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Bengaluru'"
+                 " AND r.is_open AND 'peanut' = ANY(d.allergens) LIMIT 1")[0]["id"]
+    c = new_chat(allergens=["peanuts"])
+    c.say("vada pav", {"tools": [("add_to_cart", {"dish_id": peanut})]}, {"text": "That has peanuts."})
+    assert not c.of("tool_end")[0]["ok"]
+    assert "UNSAFE_DISH" in c.ai.requests[-1]["messages"][-1]["content"]
+    assert c.get("/cart")["items"] == []
+
+
+def test_model_sees_profile_cart_and_past_orders(new_chat):
+    c = new_chat(diet="veg", allergens=["peanuts"], budget=400)
+    c.say("dosa", ADD_AND_PREVIEW)
+    c.say("yes")
+    c.say("my usual?", {"text": "Mysore Masala Dosa again?"})
+    system = c.ai.requests[-1]["messages"][0]["content"]
+    for fact in ("diet veg", "allergies peanut", "₹400", "CART: empty", "Chaat Hub 1: 1 x Mysore Masala Dosa"):
+        assert fact in system
+
+
+def test_falls_back_to_the_next_model(new_chat, server):
+    c = new_chat()
+    c.say("hi", {"status": 503}, {"status": 503}, {"tools": [("view_cart", {})]}, {"text": "Hello!"})
+    assert [r["path"].split("/")[1] for r in c.ai.requests] == ["gemini", "gemini", "groq", "groq"]
+    sent = json.dumps(c.ai.requests[-1]["messages"])
+    assert "extra_content" not in sent  # Groq rejects Gemini's field
+    assert c.of("done")[0]["models"] == ["groq/q-one"] and c.text == "Hello!"
+    status = httpx.get(server + "/api/genie/status", headers=c.headers)
+    assert "503" in status.text and '"g"' not in status.text
+
+
+def test_all_models_down_is_a_polite_message_and_yes_still_works(new_chat):
+    import time
+    time.sleep(10.5)  # let the previous test's paused models recover
+    c = new_chat()
+    c.say("dosa", ADD_AND_PREVIEW)
+    c.say("yes", *[{"status": 503}] * 3)
+    assert len(c.get("/orders")) == 1  # needs no AI at all
+    c.say("more", *[{"status": 404}] * 3)
+    assert "can't reach my AI model" in c.text
+
+
+def test_history_privacy_and_input_checks(new_chat, server, sql):
+    c = new_chat()
+    c.say("yes")  # models are paused here; any reply will do
+    assert [m["role"] for m in c.get(f"/chat/{c.session}")] == ["user", "assistant"]
+    other = new_chat()
+    assert other.get(f"/chat/{c.session}") == []
+    post = lambda body, headers=c.headers: httpx.post(server + "/api/chat", headers=headers, json=body).status_code
+    assert post({"session_id": c.session, "message": ""}) == 422
+    assert post({"session_id": "nope", "message": "hi"}) == 422
+    assert post({"session_id": c.session, "message": "hi"}, {}) == 401
+
+
+def test_order_events_push_status_changes(server, new_user, sql):
+    from test_orders import order_for
+    user = new_user()
+    order = order_for(user)["order_id"]
+    rewind(sql, order, 60)
+    r = httpx.get(f"{server}/api/orders/{order}/events", headers=user.headers)
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert json.loads(r.text.split("data: ")[1])["order"]["status"] == "DELIVERED"
+    assert httpx.get(f"{server}/api/orders/{order}/events", headers=new_user().headers).status_code == 404

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from psycopg import DataError
 from starlette.routing import Route
 
-from . import api, db, mcp_server, users
+from . import api, chat, db, mcp_server, users
 from .errors import RuleError
 
 
@@ -23,6 +23,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(users.router)
 app.include_router(api.router)
+app.include_router(chat.router)
 # A plain route, not a mount: a mount at "/mcp" would redirect requests to "/mcp/".
 app.router.routes.append(Route("/mcp", mcp_server.http_app))
 # Safe to open to every origin: we use bearer tokens, never cookies, so another site

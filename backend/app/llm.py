@@ -1,0 +1,168 @@
+"""Calls an AI model, with automatic fallback to the next one.
+
+Gemini and Groq both offer the OpenAI-style /chat/completions API, so one small client covers both.
+"""
+import asyncio
+import json
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+import httpx2
+
+from . import config
+
+TIMEOUT = httpx2.Timeout(45, connect=10)
+MAX_WAIT = 20  # seconds we are willing to wait when every model is briefly rate limited
+
+
+@dataclass
+class Model:
+    provider: str
+    name: str
+    url: str
+    key: str
+    retry_at: float = 0  # skip this model until then
+    last_result: str = "not used yet"
+
+
+@dataclass
+class Reply:
+    message: dict  # the assistant message, ready to be sent back as history
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class ModelError(Exception):
+    def __init__(self, message: str, pause: float):
+        super().__init__(message)
+        self.pause = pause
+
+
+class NoModelAvailable(Exception):
+    pass
+
+
+MODELS = [
+    Model(provider, name.strip(), url, key)
+    for provider, key, url, names in (
+        ("gemini", config.GEMINI_API_KEY, config.GEMINI_BASE_URL, config.GEMINI_MODELS),
+        ("groq", config.GROQ_API_KEY, config.GROQ_BASE_URL, config.GROQ_MODELS))
+    if key for name in names.split(",") if name.strip()
+]
+
+
+async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[str], Awaitable[None]]) -> Reply:
+    """Ask the first available model. on_text receives the reply piece by piece."""
+    spoke = False
+
+    async def forward(piece: str):
+        nonlocal spoke
+        spoke = True
+        await on_text(piece)
+
+    for attempt in range(2):
+        for model in MODELS:
+            if model.retry_at > time.time():
+                continue
+            try:
+                reply = await _call(model, messages, tools, forward)
+                model.last_result = "ok"
+                return reply
+            except (ModelError, httpx2.HTTPError) as error:
+                model.last_result = str(error)[:300] or type(error).__name__
+                model.retry_at = time.time() + getattr(error, "pause", 15)
+                if spoke:  # half an answer is already on screen: another model would repeat it
+                    raise NoModelAvailable("the reply was cut off") from error
+        wait = min((m.retry_at for m in MODELS), default=float("inf")) - time.time()
+        if attempt or wait > MAX_WAIT:
+            break
+        await asyncio.sleep(max(wait, 0) + 0.1)
+    raise NoModelAvailable("every model is unavailable or out of quota")
+
+
+def _prepare(messages: list[dict], provider: str) -> list[dict]:
+    """Gemini signs its tool calls and wants the signature back; other providers reject the extra field."""
+    prepared = []
+    for message in messages:
+        if message.get("tool_calls"):
+            calls = []
+            for call in message["tool_calls"]:
+                call = dict(call)
+                signature = call.pop("extra_content", None)
+                if provider == "gemini":
+                    # Google's documented placeholder, for calls that another provider made
+                    call["extra_content"] = signature or {
+                        "google": {"thought_signature": "skip_thought_signature_validator"}}
+                calls.append(call)
+            message = {**message, "tool_calls": calls}
+        prepared.append(message)
+    return prepared
+
+
+async def _call(model: Model, messages: list[dict], tools: list[dict], on_text) -> Reply:
+    body = {
+        "model": model.name, "messages": _prepare(messages, model.provider), "tools": tools,
+        "stream": True, "stream_options": {"include_usage": True}, "reasoning_effort": "low",
+    }
+    text, calls, reply = "", [], Reply({}, f"{model.provider}/{model.name}")
+    async with httpx2.AsyncClient(timeout=TIMEOUT) as http:
+        async with http.stream("POST", model.url + "/chat/completions", json=body,
+                               headers={"Authorization": f"Bearer {model.key}"}) as response:
+            if response.status_code != 200:
+                raise _failure(response, (await response.aread()).decode(errors="replace"))
+            async for line in response.aiter_lines():
+                if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+                    continue
+                chunk = json.loads(line[5:])
+                if chunk.get("error"):
+                    raise ModelError(f"stream error: {chunk['error']}", 30)
+                if usage := chunk.get("usage"):
+                    reply.input_tokens = usage.get("prompt_tokens") or 0
+                    reply.output_tokens = usage.get("completion_tokens") or 0
+                for choice in chunk.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    if delta.get("content"):
+                        text += delta["content"]
+                        await on_text(delta["content"])
+                    for piece in delta.get("tool_calls") or []:
+                        _merge_tool_call(calls, piece)
+    if not text and not calls:
+        raise ModelError("empty reply", 0)
+    reply.message = {"role": "assistant", "content": text}
+    if calls:
+        reply.message["tool_calls"] = calls
+    return reply
+
+
+def _merge_tool_call(calls: list[dict], piece: dict) -> None:
+    """Tool calls arrive in fragments. Gemini may leave out 'index', so a new id also starts a new call."""
+    index = piece.get("index")
+    is_new = index >= len(calls) if index is not None else not calls or piece.get("id") not in (None, "", calls[-1]["id"])
+    if is_new:
+        calls.append({"id": piece.get("id") or f"call_{len(calls)}", "type": "function",
+                      "function": {"name": "", "arguments": ""}})
+    call = calls[index] if index is not None and index < len(calls) else calls[-1]
+    function = piece.get("function") or {}
+    call["function"]["name"] += function.get("name") or ""
+    call["function"]["arguments"] += function.get("arguments") or ""
+    if piece.get("extra_content"):
+        call["extra_content"] = piece["extra_content"]
+
+
+def _failure(response, body: str) -> ModelError:
+    """Decide how long to leave this model alone."""
+    status = response.status_code
+    if status == 429:
+        try:
+            pause = float(response.headers.get("retry-after", ""))
+        except ValueError:
+            pause = 30
+        if "PerDay" in body or "per day" in body:
+            pause = max(pause, 1800)
+    elif status in (401, 403, 404):
+        pause = 3600  # wrong key or unknown model: waiting a few seconds won't help
+    else:
+        pause = 10
+    return ModelError(f"HTTP {status}: {' '.join(body.split())}", pause)
