@@ -73,7 +73,7 @@ async def chat(body: ChatRequest, user: CurrentUser,
 @router.get("/chat/{session_id}")
 def history(session_id: UUID, user: CurrentUser) -> list[dict]:
     """The visible part of a conversation, for reloading the page."""
-    return [{"role": m["role"], "text": m["content"]} for m in genie.load_history(user["id"], session_id)
+    return [{"role": m["role"], "text": m["content"], "pending": "pending" in (m.get("meta") or {})} for m in genie.load_history(user["id"], session_id)
             if m["role"] in ("user", "assistant") and m.get("content")]
 
 

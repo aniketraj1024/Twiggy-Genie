@@ -63,9 +63,9 @@ def build_cart(user: dict, cart: dict, rows: list[dict]) -> Cart:
         problems = restaurant_problems(user, first) + [p for r in rows for p in dish_problems(user, r)]
         problems += budget_problem(total, cart["max_total"])
     if user["default_budget"] and total > user["default_budget"]:
-        warnings.append(f"The total of ₹{total} is above the user's usual budget of ₹{user['default_budget']}.")
+        warnings.append(f"The total of ₹{total} is above the usual budget of ₹{user['default_budget']}.")
     if total > config.SECOND_CONFIRMATION_ABOVE:
-        warnings.append(f"The total is above ₹{config.SECOND_CONFIRMATION_ABOVE}, so the user must confirm a second time.")
+        warnings.append(f"The total is above ₹{config.SECOND_CONFIRMATION_ABOVE}, so a second confirmation will be needed.")
     return Cart(
         restaurant_id=rows[0]["restaurant_id"] if rows else None,
         restaurant_name=rows[0]["restaurant_name"] if rows else None,

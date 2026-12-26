@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg import DataError
 from starlette.routing import Route
 
@@ -54,3 +56,9 @@ def health() -> dict:
     with db.tx() as conn:
         conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+# The built web app. Mounted last, so that it only answers paths nothing above has claimed.
+WEB_APP = Path(__file__).resolve().parents[1] / "static"
+if WEB_APP.is_dir():
+    app.mount("/", StaticFiles(directory=WEB_APP, html=True))

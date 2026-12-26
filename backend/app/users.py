@@ -210,7 +210,7 @@ def eval_token(body: EvalProfile) -> dict:
             "INSERT INTO users (diet, allergens, default_budget, address, city, lat, lng, location_source)"
             " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (body.diet, rules.normalise_allergens(body.allergens), body.budget,
-             f"Evaluation user, {body.city} (reference point, not a real address)",
+             f"Demo address, {body.city}",
              body.city, loc["lat"], loc["lng"], loc["source"]),
         ).fetchone()
         return {"token": issue_token(conn, user["id"])}

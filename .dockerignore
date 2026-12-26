@@ -5,3 +5,6 @@
 **/.pytest_cache
 .venv
 node_modules
+**/node_modules
+backend/static
+backend/tests

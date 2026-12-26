@@ -44,13 +44,22 @@ class NoModelAvailable(Exception):
     pass
 
 
-MODELS = [
-    Model(provider, name.strip(), url, key)
-    for provider, key, url, names in (
-        ("gemini", config.GEMINI_API_KEY, config.GEMINI_BASE_URL, config.GEMINI_MODELS),
-        ("groq", config.GROQ_API_KEY, config.GROQ_BASE_URL, config.GROQ_MODELS))
-    if key for name in names.split(",") if name.strip()
-]
+_PROVIDERS = {"gemini": (config.GEMINI_BASE_URL, config.GEMINI_API_KEY),
+              "groq": (config.GROQ_BASE_URL, config.GROQ_API_KEY)}
+
+
+def _load_models() -> list[Model]:
+    """Models whose provider has a key, in the configured order."""
+    models = []
+    for entry in config.GENIE_MODELS.split(","):
+        provider, _, name = entry.strip().partition("/")
+        url, key = _PROVIDERS[provider]
+        if key:
+            models.append(Model(provider, name, url, key))
+    return models
+
+
+MODELS = _load_models()
 
 
 def _safe_reason(error: Exception) -> str:

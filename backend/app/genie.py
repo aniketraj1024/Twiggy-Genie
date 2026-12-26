@@ -265,21 +265,28 @@ class Turn:
             if ok:
                 await self.show_preview(preview, "That preview was out of date, so nothing was ordered. Here is the current one:")
             else:
-                await self.say(f"Nothing was ordered. {preview['message']}")
+                await self.say(f"Nothing was ordered. {_to_user(preview['message'])}")
         else:
-            await self.say(f"Nothing was ordered. {data['message']}")
+            await self.say(f"Nothing was ordered. {_to_user(data['message'])}")
 
 
 READ_ONLY = {"search_restaurants", "get_menu", "view_cart", "track_order"}
 
 
+def _to_user(message: str) -> str:
+    """Rule messages are written for an AI ("the user is allergic"). Rephrase them for the person."""
+    return message.replace("the user is", "you are").replace("the user's", "your")
+
+
 def _summary(tool: str, ok: bool, data: dict) -> str:
     """One readable line for the tool trace."""
+    if data.get("code") == "SECOND_CONFIRMATION_REQUIRED":
+        return f"Paused: ₹{data['total']} is above ₹2,000 and needs a second yes"
     if not ok:
-        return data.get("message", "Failed")
+        return _to_user(data.get("message", "Failed"))
     if tool == "search_restaurants":
         dishes = sum(r["matching_dish_count"] for r in data["restaurants"])
-        return data["note"] or f"{data['total_restaurants']} restaurants found, showing {len(data['restaurants'])} with {dishes} suitable dishes"
+        return _to_user(data["note"] or "") or f"{data['total_restaurants']} restaurants found, showing {len(data['restaurants'])} with {dishes} suitable dishes"
     if tool == "get_menu":
         return f"{len(data['dishes'])} suitable dishes at {data['restaurant']['name']}, {data['hidden_by_profile']} hidden for your safety"
     if tool in ("add_to_cart", "view_cart"):

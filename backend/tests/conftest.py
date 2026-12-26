@@ -120,8 +120,9 @@ def server(client, fake_ai):  # `client` prepares the test database
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning"],
         cwd=Path(__file__).parents[1],
         env={**os.environ, "DATABASE_URL": TEST_URL, "PORT": str(port),
-             "GEMINI_API_KEY": "g", "GEMINI_BASE_URL": fake_ai.url + "/gemini", "GEMINI_MODELS": "g-one,g-two",
-             "GROQ_API_KEY": "q", "GROQ_BASE_URL": fake_ai.url + "/groq", "GROQ_MODELS": "q-one"})
+             "GEMINI_API_KEY": "g", "GEMINI_BASE_URL": fake_ai.url + "/gemini",
+             "GROQ_API_KEY": "q", "GROQ_BASE_URL": fake_ai.url + "/groq",
+             "GENIE_MODELS": "gemini/g-one,gemini/g-two,groq/q-one"})
     url = f"http://127.0.0.1:{port}"
     for _ in range(100):
         try:
