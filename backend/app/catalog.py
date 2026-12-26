@@ -3,6 +3,8 @@
 A city has at most 500 dishes, so we load the city's dishes with one query and filter
 in Python. That lets search use the very same dish_problems() rule as the cart does.
 """
+import re
+
 from . import rules
 from .db import tx
 from .errors import not_found
@@ -85,6 +87,36 @@ def open_cuisines(city: str) -> list[str]:
     with tx() as conn:
         rows = conn.execute("SELECT DISTINCT cuisine FROM restaurants WHERE city = %s AND is_open ORDER BY cuisine", (city,))
         return [r["cuisine"] for r in rows]
+
+
+def _words(text: str) -> str:
+    """Lowercase words without plural s, padded so that whole phrases can be found with "in"."""
+    return " " + " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z]+", text.lower())) + " "
+
+
+def unmet_requests(user_id, message: str) -> list[str]:
+    """Dishes or cuisines the user named that they cannot have, with the reason.
+
+    Worked out by code, so that the agent cannot overlook it and quietly serve something else.
+    """
+    with tx() as conn:
+        user = load_user(conn, user_id)
+        rows = conn.execute(DISH_ROWS + " WHERE r.city = %s AND r.is_open", (user["city"],)).fetchall()
+        names = [r["name"].split(" (")[0] for r in conn.execute("SELECT DISTINCT name FROM dishes").fetchall()]
+        cuisines = [r["cuisine"] for r in conn.execute("SELECT DISTINCT cuisine FROM restaurants").fetchall()]
+    # "Hyderabadi Chicken Biryani" should also be found as "chicken biryani". "Healthy" is left out: it is a wish, too.
+    phrases = {*names, *(" ".join(n.split()[-2:]) for n in names), *cuisines} - {"Healthy"}
+    text, problems = _words(message), []
+    for phrase in sorted(phrases, key=lambda p: (-len(p.split()), p)):  # longest first: "egg fried rice" before "fried rice"
+        if _words(phrase) not in text:
+            continue
+        text = text.replace(_words(phrase), " | ")
+        found = [r for r in rows if _words(phrase) in _words(r["name"]) or phrase == r["cuisine"]]
+        if not found:
+            problems.append(f"{phrase} is not sold at any open restaurant in {user['city']}")
+        elif not any(_is_safe(r, user, None, []) for r in found):
+            problems.append(f"every {phrase} in {user['city']} breaks the user's diet or allergies")
+    return problems
 
 
 def search_restaurants(

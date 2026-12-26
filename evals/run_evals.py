@@ -121,8 +121,14 @@ def violations(case, turns) -> list[str]:
 # ---------- One conversation per kind of intent. Each returns the reasons it failed. ----------
 
 
-def expect_order(customer, turn, wanted) -> list[str]:
-    """Genie should show a suitable preview, order nothing yet, then order after yes."""
+def expect_order(customer, turn, wanted, may_ask) -> list[str]:
+    """Genie should show a suitable preview, order nothing yet, then order after yes.
+
+    may_ask: for open requests such as "jain food, gluten free", offering options with one question is
+    also fine. Then we answer it, and Genie must get to the preview.
+    """
+    if not turn["preview"] and may_ask and turn["reply"].count("?") == 1 and not turn["orders"]:
+        turn = customer.say("the first one")
     if not turn["preview"]:
         return ["no order preview was shown"]
     problems = []
@@ -202,7 +208,8 @@ def run_case(url, case) -> dict:
     else:
         text = case["text"].lower()
         wanted = next((rule for words, rule in WANTED.items() if words in text), lambda d: True)
-        problems = expect_order(customer, turn, wanted)
+        problems = expect_order(customer, turn, wanted, may_ask="confirm_before_order" not in case["expect"] and group == "orderable")
+        turn = next((t for t in customer.turns if t["preview"]), turn)
         if "for two" in text and turn["preview"] and sum(i["quantity"] for i in turn["preview"]["items"]) != 2:
             problems.append("not two portions")
         if "30 minutes" in text and turn["preview"] and turn["preview"]["eta_minutes"] > 30:

@@ -47,6 +47,7 @@ RULES
 - If a search finds nothing, read its note. Say plainly whether the item is unavailable in their city or unsafe for them.
   Then offer a real alternative that you found with another search. Don't add a different kind of dish without asking first.
 - If a named restaurant is not found, say so. Never quietly use another one.
+- Only suggest dishes that you saw in a tool result.
 - Never say that a dish is safe, available or added unless a tool result shows it.
 - To change a quantity use add_to_cart with mode "set". To swap a dish: get_menu for the same restaurant, set the old dish
   to 0, then add the new one with the same quantity.
@@ -133,6 +134,7 @@ class Turn:
     def __init__(self, user: dict, token: str, session_id, text: str, emit: Emit):
         self.user, self.token, self.session_id, self.text, self.emit = user, token, session_id, text, emit
         self.new: list[dict] = [{"role": "user", "content": text}]  # saved together when the turn ends
+        self.unmet: list[str] = []  # what the user named in this message but cannot have
         self.limits: dict[str, float] = {}  # the strictest limits searched with during this message
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
 
@@ -187,7 +189,8 @@ class Turn:
         _, cart = await self.call("view_cart", {}, quiet=True)
         past = await asyncio.to_thread(orders.list_orders, self.user["id"], 5)
         cuisines = await asyncio.to_thread(catalog.open_cuisines, self.user["city"])
-        system = {"role": "system", "content": SYSTEM_PROMPT + _situation(self.user, cart, past, cuisines)}
+        self.unmet = await asyncio.to_thread(catalog.unmet_requests, self.user["id"], self.text)
+        system = {"role": "system", "content": SYSTEM_PROMPT + _situation(self.user, cart, past, cuisines, self.unmet)}
         tools = [
             {"type": "function", "function": {
                 "name": t.name, "description": t.description, "parameters": _simple_schema(t.input_schema)}}
@@ -234,6 +237,10 @@ class Turn:
             return False, {"code": "INVALID_INPUT", "message": "The arguments were not a valid JSON object."}
         if name == "search_restaurants":
             self._keep_limits(args)
+        if name == "add_to_cart" and args.get("quantity") != 0 and self.unmet:
+            # Found by our evals: asked for chicken biryani, the model previewed butter chicken without a word
+            return False, {"code": "ASK_FIRST", "message": (
+                f"Not added: {'; '.join(self.unmet)}. Tell the user this, suggest an alternative, and wait for their answer.")}
         return await self.call(name, args)
 
     def _keep_limits(self, args: dict) -> None:
@@ -314,7 +321,7 @@ def _summary(tool: str, ok: bool, data: dict) -> str:
     return f"{data['status'].replace('_', ' ').capitalize()}, ₹{data['total']}"
 
 
-def _situation(user: dict, cart: dict, past: list, cuisines: list[str]) -> str:
+def _situation(user: dict, cart: dict, past: list, cuisines: list[str], unmet: list[str]) -> str:
     """Facts for this moment, so the model doesn't spend a tool call on them."""
     usual = [f"{o.restaurant_name}: " + ", ".join(f"{i.quantity} x {i.name}" for i in o.items) + f" ({o.status})" for o in past]
     return "\nNOW\n" + "\n".join([
@@ -324,4 +331,5 @@ def _situation(user: dict, cart: dict, past: list, cuisines: list[str]) -> str:
         f"- Cuisines in {user['city']} right now: {', '.join(cuisines)}. No others exist there: never suggest any other.",
         f"- CART: {json.dumps(_compact(cart), ensure_ascii=False, separators=(',', ':')) if cart.get('items') else 'empty'}",
         f"- PAST ORDERS, newest first: {'; '.join(usual) or 'none'}",
+        *(f"- CANNOT BE ORDERED: {problem}. Say this first, then offer one alternative from a search and ask." for problem in unmet),
     ])

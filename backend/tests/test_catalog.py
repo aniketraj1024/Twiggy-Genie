@@ -66,6 +66,25 @@ def test_note_explains_a_query_that_is_not_a_name(new_user):
     assert "matches this request" in too_strict and "is called" not in too_strict  # the name exists, so the filters are the reason
 
 
+@pytest.mark.parametrize("profile,message,expected", [
+    ({"city": "Pune"}, "chicken biryani for two", ["Chicken Biryani is not sold at any open restaurant in Pune"]),
+    ({"city": "Pune"}, "order 10 paneer biryanis for the office", ["Paneer Biryani is not sold at any open restaurant in Pune"]),
+    ({"city": "Delhi", "allergens": ["egg"]}, "egg fried rice please", ["every Egg Fried Rice in Delhi breaks the user's diet or allergies"]),
+    ({"city": "Chennai", "allergens": ["shellfish"]}, "I want prawn curry", ["every Prawn Curry in Chennai breaks the user's diet or allergies"]),
+    ({"city": "Pune", "diet": "veg", "allergens": ["soy"]}, "Chinese food", ["every Chinese in Pune breaks the user's diet or allergies"]),
+    ({"city": "Mumbai"}, "a dessert under 150", ["Desserts is not sold at any open restaurant in Mumbai"]),
+    ({"city": "Delhi", "allergens": ["egg"]}, "some fried rice", []),  # another fried rice is fine
+    ({"city": "Mumbai"}, "chicken biryani for two", []),
+    ({"city": "Bengaluru"}, "something healthy and spicy", []),
+    ({"city": "Bengaluru"}, "make it two", []),
+])
+def test_unmet_requests(new_user, sql, profile, message, expected):
+    from app.catalog import unmet_requests
+    new_user(**profile)
+    uid = sql("SELECT id FROM users ORDER BY created_at DESC LIMIT 1")[0]["id"]
+    assert unmet_requests(uid, message) == expected
+
+
 def test_sorting(new_user):
     user = new_user()
     prices = [d["price"] for d in dishes(user.get("/restaurants", params={"sort": "price", "limit": 1}).json())]

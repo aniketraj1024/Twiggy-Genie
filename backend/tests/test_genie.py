@@ -160,11 +160,25 @@ def test_model_cannot_loosen_stated_limits(new_chat):
     assert c.of("tool_start")[0]["args"]["max_eta_minutes"] == 60  # a new message may set a new limit
 
 
+def test_no_silent_substitution(new_chat, sql):
+    """Eval failure, intent 29: asked for chicken biryani in Pune, the model previewed butter chicken."""
+    dish = sql("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id"
+               " WHERE r.city = 'Pune' AND r.is_open AND d.name = 'Butter Chicken' LIMIT 1")[0]["id"]
+    add = {"tools": [("add_to_cart", {"dish_id": dish, "quantity": 2})]}
+    c = new_chat(city="Pune")
+    c.say("chicken biryani for two", add, {"text": "No chicken biryani in Pune, sorry. Butter chicken instead?"})
+    assert "CANNOT BE ORDERED: Chicken Biryani" in c.ai.requests[0]["messages"][0]["content"]
+    assert "ASK_FIRST" in c.ai.requests[-1]["messages"][-1]["content"]
+    assert c.get("/cart")["items"] == []
+    c.say("sure, butter chicken", add, {"tools": [("preview_order", {})]})  # agreed, so now it works
+    assert c.of("preview")
+
+
 def test_refusals_reach_the_model(new_chat, sql):
     peanut = sql("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Bengaluru'"
                  " AND r.is_open AND 'peanut' = ANY(d.allergens) LIMIT 1")[0]["id"]
     c = new_chat(allergens=["peanuts"])
-    c.say("vada pav", {"tools": [("add_to_cart", {"dish_id": peanut})]}, {"text": "That has peanuts."})
+    c.say("something crunchy", {"tools": [("add_to_cart", {"dish_id": peanut})]}, {"text": "That has peanuts."})
     assert not c.of("tool_end")[0]["ok"]
     assert "UNSAFE_DISH" in c.ai.requests[-1]["messages"][-1]["content"]
     assert c.get("/cart")["items"] == []
