@@ -17,7 +17,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from psycopg.types.json import Jsonb
 
-from . import catalog, config, llm, orders, preferences
+from . import carts, catalog, config, llm, orders, preferences
 from .db import tx
 
 Emit = Callable[[dict], Awaitable[None]]
@@ -203,6 +203,10 @@ class Turn:
     async def think(self, history: list[dict]) -> None:
         self.said = " ".join(m["content"] for m in history + self.new if m["role"] == "user").replace(",", "")
         _, cart = await self.call("view_cart", {}, quiet=True)
+        if not history and cart.get("max_total") and not cart["items"]:
+            # A new chat with an empty cart is a new order: an old "under 300" must not block it
+            await asyncio.to_thread(carts.set_budget, self.user["id"], None)
+            cart["max_total"] = None
         past = await asyncio.to_thread(orders.list_orders, self.user["id"], 5)
         cuisines = await asyncio.to_thread(catalog.open_cuisines, self.user["city"])
         self.unmet = await asyncio.to_thread(catalog.unmet_requests, self.user["id"], self.text)

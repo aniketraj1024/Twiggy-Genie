@@ -223,6 +223,18 @@ def test_usual_budget_is_not_a_history_question(new_chat):
     assert c.of("preview")  # not held back
 
 
+def test_an_old_limit_ends_with_its_order(new_chat):
+    """Found on the demo account: "under 300" from the morning still blocked an order hours later."""
+    c = new_chat()
+    add = {"tools": [("add_to_cart", {"dish_id": "D0001"})]}
+    c.say("something under 300", {"tools": [("add_to_cart", {"dish_id": "D0001", "max_total": 300})]}, {"text": "Too expensive."})
+    c.say("a dosa then", add, {"text": "Still over 300."})
+    assert c.get("/cart")["items"] == []  # same conversation: the limit holds
+    c.session = str(uuid.uuid4())
+    c.say("a dosa", add, {"text": "Added."})
+    assert (c.get("/cart")["total"], c.get("/cart")["max_total"]) == (343, None)
+
+
 def test_browse_and_genie_share_one_cart(new_chat):
     """The Browse tab uses the REST cart and Genie uses MCP. Changes must show up in both directions."""
     c = new_chat()

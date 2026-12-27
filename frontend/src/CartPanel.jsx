@@ -26,7 +26,12 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
     <aside className={`panel cart ${open ? "open" : ""}`} aria-label="Cart and orders">
       <h2>Your cart</h2>
       {!cart?.items.length ? (
-        <p className="muted">Nothing here yet. Tell Genie what you'd like, or browse restaurants.</p>
+        <>
+          <p className="muted">Nothing here yet. Tell Genie what you'd like, or browse restaurants.</p>
+          {cart?.max_total && (
+            <p>Limit for this order: ₹{cart.max_total}. <button className="link" onClick={() => change(() => api("PUT", "/cart/budget", { max_total: null }))}>Remove limit</button></p>
+          )}
+        </>
       ) : (
         <>
           <p className="muted">{cart.restaurant_name}</p>

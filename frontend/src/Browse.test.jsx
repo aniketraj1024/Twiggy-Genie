@@ -38,7 +38,7 @@ beforeEach(() => {
     if (path.startsWith("/api/browse/restaurants/")) {
       return Response.json({ restaurant: PLACES.find((p) => path.endsWith(p.restaurant_id)), dishes: DISHES });
     }
-    return refusal ? Response.json(refusal, { status: 409 }) : Response.json(cartOf(body.quantity));
+    return refusal ? Response.json(refusal, { status: 409 }) : Response.json(cartOf(body.quantity ?? 0));
   }));
 });
 afterEach(cleanup);
@@ -120,6 +120,15 @@ test("the menu, the cart panel and Genie all show the same cart", async () => {
   await waitFor(() => expect(document.querySelector(".cart .total").textContent).toBe("Total₹400"));
   await user.click(screen.getByText("Genie changes the cart"));
   expect(quantity()).toBe("−4+");
+});
+
+test("a limit left on an empty cart is visible and can be removed", async () => {
+  const onCart = vi.fn();
+  render(<CartPanel cart={{ ...cartOf(0), max_total: 300 }} onCart={onCart} orders={[]} />);
+  expect(document.querySelector(".cart").textContent).toContain("Limit for this order: ₹300");
+  refusal = null;
+  await userEvent.click(screen.getByText("Remove limit"));
+  expect(sent.at(-1)).toEqual(["PUT", "/api/cart/budget", { max_total: null }]);
 });
 
 test("a refusal from the server is shown beside the dish", async () => {
