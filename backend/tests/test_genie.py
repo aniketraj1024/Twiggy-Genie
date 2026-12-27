@@ -375,7 +375,8 @@ def test_model_sees_profile_cart_and_past_orders(new_chat):
     ("swap the paneer for something less spicy", "keep"), ("replace it with a less spicy one", "keep"), ("the dal instead", "keep"),
     ("change the dosa to idli", "keep"), ("swap it for something under 300", "keep"), ("swap for one that arrives in 30 minutes", "keep"),
     ("dosa ki jagah idli kar do", "keep"), ("swap the paneer for 3 dal makhani", "free"), ("replace it with just one idli", "free"),
-    ("swap one of the dosas for idli", "free"), ("make it two", None), ("add an idli", None), ("remove the dosa instead", None),
+    ("swap one of the dosas for idli", "free"), ("swap the dosa for a single idli", "free"), ("dosa ki jagah teen idli", "free"),
+    ("dosa ki jagah ek idli de do", "free"), ("dosa badal do, kuch halka de do", "keep"), ("make it two", None), ("add an idli", None), ("remove the dosa instead", None),
     ("remove the dosa and add idli", None), ("my usual instead", None)])
 def test_swap_intent(text, expected):
     assert swap_intent(text, {}) == expected

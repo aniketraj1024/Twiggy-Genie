@@ -95,7 +95,8 @@ _ABOUT_HISTORY = re.compile(r"\busual(ly)?\b(?! budget)|\bmy regular\b|\blast ti
 _SWAP = re.compile(r"\b(swap|replace|exchange|switch|substitute|badal\w*|jagah|in place of)\b|\bchange\b.*\b(to|for|with|into)\b", re.I)
 _REMOVE = re.compile(r"\b(remove|delete|cancel|drop|hata\w*)\b", re.I)
 _QUANTITY = re.compile(
-    r"\b(two|three|four|five|six|seven|eight|nine|ten|dozen|couple|both|half|double|each)\b"
+    r"\b(two|three|four|five|six|seven|eight|nine|ten|dozen|couple|both|half|double|each|single"
+    r"|ek|teen|ch?a+r|pa+n?ch)\b"  # not "do": it is also in "kar do"
     r"|\b(just|only|make it) one\b|\b(one|1) of\b"
     r"|(?<!₹)(?<!₹ )(?<!under )(?<!below )(?<!within )(?<!rs )\b([1-9]|[1-4]\d|50)\b(?!\s*(min|%|rs|rupee|/))", re.I)
 
