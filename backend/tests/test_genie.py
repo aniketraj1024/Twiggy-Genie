@@ -179,6 +179,50 @@ def test_null_arguments_mean_left_out(new_chat):
     assert c.get("/cart")["total"] == 343
 
 
+def _order_before(c, sql, quantity=2, days=3):
+    """One delivered order through the real API, a few days ago."""
+    post = lambda path, **body: httpx.post(c.url + "/api" + path, headers=c.headers, json=body).json()
+    post("/cart/items", dish_id="D0001", quantity=quantity, mode="set")
+    order = post("/orders", confirmation_id=post("/orders/preview")["confirmation_id"])
+    rewind(sql, order["order_id"], days * 24 * 60)
+
+
+def test_usual_order_is_shown_agreed_previewed_and_confirmed(new_chat, sql):
+    c = new_chat()
+    _order_before(c, sql, days=9)
+    _order_before(c, sql, days=3)
+    before = len(c.get("/orders"))
+    add = {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": 2, "mode": "set"})]}
+
+    c.say("order my usual from Chaat Hub", add, {"text": "2 Mysore Masala Dosas, ₹686 today. Add them?"})
+    facts = c.ai.requests[0]["messages"][0]["content"]
+    assert "USUAL and LAST: 2 x Mysore Masala Dosa [D0001]; ordered 2 times" in facts and "now ₹686" in facts
+    assert "ASK_FIRST" in c.ai.requests[-1]["messages"][-1]["content"]  # the model tried to skip the question
+    assert c.get("/cart")["items"] == []
+
+    c.say("yes", add, {"tools": [("preview_order", {})]})  # this yes only fills the cart
+    assert c.of("preview")[0]["preview"]["total"] == 686 and len(c.get("/orders")) == before
+    c.say("yes")  # and this one orders
+    assert len(c.get("/orders")) == before + 1
+
+
+def test_usual_order_facts(new_chat, sql):
+    c = new_chat()
+    c.say("what is my usual?", {"text": "You have no delivered orders yet."})
+    assert "USUAL ORDERS: none" in c.ai.requests[0]["messages"][0]["content"]
+    _order_before(c, sql, quantity=1)
+    httpx.put(c.url + "/api/profile", headers=c.headers, json={"address": "Home", "city": "Bengaluru", "diet": "nonveg", "allergens": ["fish"]})
+    c.say("same as last time", {"text": "I can't, because of your fish allergy."})
+    facts = c.ai.requests[-1]["messages"][0]["content"]
+    assert "LAST: 1 x Mysore" in facts and "USUAL and" not in facts and "NOT POSSIBLE NOW: cannot verify" in facts
+
+
+def test_usual_budget_is_not_a_history_question(new_chat):
+    c = new_chat(budget=500)
+    c.say("a dosa within my usual budget", ADD_AND_PREVIEW)
+    assert c.of("preview")  # not held back
+
+
 def test_browse_and_genie_share_one_cart(new_chat):
     """The Browse tab uses the REST cart and Genie uses MCP. Changes must show up in both directions."""
     c = new_chat()

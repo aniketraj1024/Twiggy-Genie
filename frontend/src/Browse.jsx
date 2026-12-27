@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import Menu from "./Menu.jsx";
+import Usuals from "./Usuals.jsx";
 
 const NO_FILTERS = { text: "", cuisine: "", rating: 0, price: 4, jain: false, open: false };
 export const priceBand = (band) => "₹".repeat(band);
@@ -23,7 +24,7 @@ export function delivery(restaurant) {
   return restaurant.eta_minutes ? `From ${restaurant.eta_minutes} min` : "Nothing here fits your profile";
 }
 
-export default function Browse({ profile, cart, onCart }) {
+export default function Browse({ profile, habitsVersion, cart, onCart }) {
   const [restaurants, setRestaurants] = useState(null);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [selected, setSelected] = useState(null);
@@ -41,6 +42,7 @@ export default function Browse({ profile, cart, onCart }) {
 
   return (
     <main className="panel page">
+      <Usuals refresh={habitsVersion} onCart={onCart} />
       <h2>Restaurants in {profile.city}</h2>
       <div className="filters">
         <label>Search<input type="search" placeholder="Name or cuisine" value={filters.text} onChange={(e) => set("text", e.target.value)} /></label>

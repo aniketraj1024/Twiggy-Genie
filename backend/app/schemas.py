@@ -141,3 +141,40 @@ class Order(BaseModel):
     minutes_left: int  # simulated minutes until delivery; 0 once delivered or cancelled
     can_cancel: bool
     history: list[StatusStep]
+
+
+# ---------- Preference memory (REST and Genie; not an MCP tool) ----------
+
+
+class UsualItem(BaseModel):
+    dish_id: str
+    name: str
+    quantity: int
+    current_price: int | None  # today's price, not the one paid then; None if it is no longer sold
+
+
+class Combination(BaseModel):
+    items: list[UsualItem]
+    times_ordered: int
+    last_ordered: datetime
+    usual_meal: str  # breakfast, lunch, snacks or dinner, in Indian time
+    is_usual: bool  # more than one can be true: then the user has to choose
+    is_last_order: bool
+    current_total: int
+    eta_minutes: int | None
+    problems: list[str]  # why it cannot be ordered now; empty means it can
+
+
+class FavouriteDish(BaseModel):
+    dish_id: str
+    name: str
+    times_ordered: int
+    typical_quantity: int
+
+
+class RestaurantHistory(BaseModel):
+    restaurant_id: str
+    restaurant_name: str
+    order_count: int
+    combinations: list[Combination]  # strongest first; always includes the last order
+    favourite_dishes: list[FavouriteDish]

@@ -67,6 +67,10 @@ nav [aria-current] { background: var(--leaf); color: var(--on-leaf); border-colo
 .page > .link { justify-self: start; }
 .cards, .dishes { list-style: none; padding: 0; display: grid; gap: 0.7rem; }
 .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.usuals { display: grid; gap: 0.6rem; }
+.usuals h3 { margin: 0; font-size: 1rem; }
+.usuals .card { border: 1px solid var(--line); border-radius: 0.6rem; }
+.again { justify-self: start; }
 .card { width: 100%; height: 100%; display: grid; gap: 0.25rem; align-content: start; text-align: left; background: var(--raised); padding: 0.8rem; }
 .card strong { font-size: 1.05rem; }
 .card.closed { opacity: 0.65; }
@@ -85,7 +89,7 @@ nav [aria-current] { background: var(--leaf); color: var(--on-leaf); border-colo
 .typing { color: var(--muted); font-style: italic; }
 .welcome { margin: auto; display: grid; gap: 0.6rem; max-width: 30rem; width: 100%; }
 .welcome h2 { font-size: 1.6rem; letter-spacing: -0.02em; }
-.welcome button { text-align: left; background: var(--raised); }
+.welcome .idea { text-align: left; background: var(--raised); }
 .confirm { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .composer { display: flex; gap: 0.5rem; padding: 0.8rem; border-top: 1px solid var(--line); }
 .composer input { flex: 1; min-width: 0; }

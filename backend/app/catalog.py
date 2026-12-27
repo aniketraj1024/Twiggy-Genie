@@ -114,6 +114,8 @@ def unmet_requests(user_id, message: str) -> list[str]:
     # "Hyderabadi Chicken Biryani" should also be found as "chicken biryani". "Healthy" is left out: it is a wish, too.
     phrases = {*names, *(" ".join(n.split()[-2:]) for n in names), *cuisines} - {"Healthy"}
     text, problems = _words(message), []
+    for restaurant in {r["restaurant_name"] for r in rows}:  # "Biryani Express" is a place, not a wish for biryani
+        text = text.replace(_words(restaurant), " | ")
     for phrase in sorted(phrases, key=lambda p: (-len(p.split()), p)):  # longest first: "egg fried rice" before "fried rice"
         if _words(phrase) not in text:
             continue

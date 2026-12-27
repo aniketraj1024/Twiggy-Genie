@@ -53,6 +53,8 @@ export default function App() {
     return <Auth onToken={(token) => { signIn(token); setLoading(true); load(); }} />;
   }
 
+  // Changes when a new order is delivered or the profile is edited, so usual orders are checked again
+  const habitsVersion = JSON.stringify([profile, orders.filter((o) => o.status === "DELIVERED").length]);
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return (
     <div className="app">
@@ -73,8 +75,8 @@ export default function App() {
       </header>
       <div className="columns">
         {/* The chat stays in place while hidden, so switching tabs doesn't interrupt a reply */}
-        <Chat key={chatKey} hidden={page !== "chat"} profile={profile} onCart={setCart} onOrder={updateOrder} />
-        {page === "browse" && <Browse profile={profile} cart={cart} onCart={setCart} />}
+        <Chat key={chatKey} hidden={page !== "chat"} profile={profile} habitsVersion={habitsVersion} onCart={setCart} onOrder={updateOrder} />
+        {page === "browse" && <Browse profile={profile} habitsVersion={habitsVersion} cart={cart} onCart={setCart} />}
         {page === "profile" && (
           <main className="panel page">
             <h2>Your profile</h2>

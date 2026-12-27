@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, sessionId, stream } from "./api.js";
+import Usuals from "./Usuals.jsx";
 import { canListen, canSpeak, listen, speak, stopSpeaking } from "./voice.js";
 
 const IDEAS = [
@@ -14,7 +15,7 @@ const TOOL_NAMES = {
   track_order: "Tracking the order", cancel_order: "Cancelling the order",
 };
 
-export default function Chat({ hidden, profile, onCart, onOrder }) {
+export default function Chat({ hidden, profile, habitsVersion, onCart, onOrder }) {
   // Each message: { role, text, tools: [{ tool, args, ok, summary }], pending }
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
@@ -93,7 +94,8 @@ export default function Chat({ hidden, profile, onCart, onOrder }) {
               Ordering for a {profile.diet === "nonveg" ? "non-veg" : profile.diet} diet in {profile.city}
               {profile.allergens.length > 0 && `, without ${profile.allergens.join(", ").replaceAll("_", " ")}`}.
             </p>
-            {IDEAS.map((idea) => <button key={idea} onClick={() => send(idea)}>{idea}</button>)}
+            {IDEAS.map((idea) => <button key={idea} className="idea" onClick={() => send(idea)}>{idea}</button>)}
+            <Usuals refresh={habitsVersion} onCart={onCart} onAdded={() => send("Show me the preview of my cart")} />
           </div>
         )}
         {messages.map((m, i) => (

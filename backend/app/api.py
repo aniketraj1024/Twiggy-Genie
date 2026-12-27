@@ -4,8 +4,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from . import carts, catalog, orders
-from .schemas import BrowseMenu, BrowseRestaurant, Cart, Menu, Order, OrderPreview, SearchResult
+from . import carts, catalog, orders, preferences
+from .schemas import BrowseMenu, BrowseRestaurant, Cart, Menu, Order, OrderPreview, RestaurantHistory, SearchResult
 from .users import Budget, CurrentUser, Diet
 
 router = APIRouter(prefix="/api")
@@ -103,6 +103,12 @@ def place_order(body: PlaceRequest, user: CurrentUser) -> Order:
 @router.get("/orders")
 def list_orders(user: CurrentUser) -> list[Order]:
     return orders.list_orders(user["id"])
+
+
+@router.get("/usuals")
+def usual_orders(user: CurrentUser) -> list[RestaurantHistory]:
+    """What this user tends to order, checked against today's menu and rules."""
+    return preferences.order_history(user["id"])
 
 
 @router.get("/orders/{order_id}")

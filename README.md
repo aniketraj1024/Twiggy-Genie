@@ -17,7 +17,7 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 | M5 | Guardrails in code | Enforced in the backend and tested through REST, MCP and Genie |
 | M6 | Evals | Done: all 40 intents plus 3 injection cases, run end to end on the live site |
 | G1 | Streaming and tool trace | Done and live |
-| G2 | Preference memory | Partly: Genie sees the last five orders, so "my usual" has context |
+| G2 | Preference memory | Done: "order my usual from Chaat Hub", and a "Your usual orders" section with Try again |
 | G3 | Live tracking | Status changes are pushed over SSE to the orders panel beside the chat |
 | Extra | Browse tab | Restaurants in the user's city with filters, full menus and the same cart as Genie |
 | Bonus | Hinglish, voice | Hinglish works live. Voice uses the browser's speech features and is tested only with a simulated microphone |
@@ -96,6 +96,7 @@ All of these need the bearer token. Errors look like `{"code": "UNSAFE_DISH", "m
 | `DELETE /api/cart` | Empty the cart |
 | `POST /api/orders/preview` | Check everything and get a confirmation id |
 | `POST /api/orders` | `{confirmation_id, second_confirmation_id}` places the order |
+| `GET /api/usuals` | What this user tends to order, checked against today's prices and rules |
 | `GET /api/orders`, `GET /api/orders/{id}` | Order history and tracking |
 | `POST /api/orders/{id}/cancel` | Allowed until the order is out for delivery |
 
@@ -123,6 +124,17 @@ To check a running server with MCP Inspector (needs Node.js):
 ```bash
 python scripts/inspector_check.py https://twiggy-genie-e3ao.onrender.com
 ```
+
+## Preference memory
+
+Genie learns from the user's own **delivered** orders. There is no separate memory: it is worked out from the order tables each time.
+
+- **Usual:** the combination (same dishes, same quantities, one restaurant) ordered most often, at least twice. The more recent one wins a tie.
+- **Too close to call:** if two were ordered equally often and last ordered within 14 days of each other, Genie asks which one.
+- **Last order** is a separate thing from the usual, for "what I had last time".
+- **Today's rules win.** Prices, opening status, diet, allergies, city and budget are checked again. If something is not possible now, Genie says why.
+
+Genie shows the usual and asks first. Agreeing only fills the cart; ordering still needs the preview and a yes. An order counts once it is delivered, usually within 15 minutes at the default simulator speed. The feature is in Genie and the web app only, because the MCP server has exactly the eight tools of the contract.
 
 ## Evals
 
@@ -189,7 +201,7 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
 | 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 and the evals (Claude Code) |
-| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI and the Browse tab (Claude Code). "My decisions" is my own text, drafted with Claude Code |
+| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI, the Browse tab and preference memory (Claude Code). "My decisions" is my own text, drafted with Claude Code |
 
 ## More
 

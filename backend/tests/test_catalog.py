@@ -89,6 +89,8 @@ def test_note_explains_a_query_that_is_not_a_name(new_user):
     ({"city": "Mumbai"}, "chicken biryani for two", []),
     ({"city": "Bengaluru"}, "something healthy and spicy", []),
     ({"city": "Bengaluru"}, "make it two", []),
+    ({"city": "Bengaluru"}, "my usual from Biryani Express please", []),
+    ({"city": "Bengaluru"}, "biryani from Biryani Express", ["Biryani is not sold at any open restaurant in Bengaluru"]),
 ])
 def test_unmet_requests(new_user, sql, profile, message, expected):
     from app.catalog import unmet_requests
