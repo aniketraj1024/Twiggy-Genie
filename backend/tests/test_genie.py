@@ -148,7 +148,8 @@ def test_stale_preview_is_shown_again(new_chat):
 
 
 @pytest.mark.parametrize("message,limited", [
-    ("make it two", False), ("two dosas under 500", True), ("two dosas, max ₹500", True), ("keep it within my usual budget", True)])
+    ("make it two", False), ("two dosas under 500", True), ("two dosas, max ₹500", True), ("two dosas under 0.5k", True),
+    ("two dosas under five hundred", True), ("keep it within my usual budget", True)])
 def test_usual_budget_is_not_turned_into_a_hard_limit(new_chat, message, limited):
     """Found on the live site: the model sent the profile's 500 as max_total, so "make it two" was refused."""
     c = new_chat(budget=500)
@@ -159,6 +160,23 @@ def test_usual_budget_is_not_turned_into_a_hard_limit(new_chat, message, limited
     else:
         assert c.of("preview")[0]["preview"]["total"] == 686 and "usual budget of ₹500" in c.text  # a warning only
         assert c.get("/cart")["max_total"] is None
+
+
+def test_model_cannot_invent_or_raise_a_limit(new_chat):
+    c = new_chat()
+    add = lambda quantity, limit: {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": quantity, "mode": "set", "max_total": limit})]}
+    c.say("a dosa", add(1, 343), {"text": "Added."})
+    assert c.get("/cart")["max_total"] is None  # the total is not a limit
+    c.say("keep it under 1,000", add(1, 1000), {"text": "Ok."})
+    c.say("make it three", add(3, 1029), {"text": "That is over your limit."})
+    assert not c.of("tool_end")[0]["ok"]  # the model tried to raise 1000 to 1029
+    assert (c.get("/cart")["max_total"], c.get("/cart")["total"]) == (1000, 343)
+
+
+def test_null_arguments_mean_left_out(new_chat):
+    c = new_chat()
+    c.say("dosa", {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": None, "mode": None, "max_total": None})]}, {"text": "Added."})
+    assert c.get("/cart")["total"] == 343
 
 
 def test_browse_and_genie_share_one_cart(new_chat):

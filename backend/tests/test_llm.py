@@ -35,3 +35,13 @@ def test_keys_echoed_by_a_provider_are_removed(model, monkeypatch):
     monkeypatch.setattr(llm, "_call", refuse)
     _ask()
     assert "SECRET" not in model.last_result and "401" in model.last_result
+
+
+def test_groq_gets_nullable_optional_fields_and_gemini_does_not():
+    tools = [{"type": "function", "function": {"name": "t", "parameters": {"type": "object", "required": ["id"], "properties": {
+        "id": {"type": "string"}, "limit": {"type": "integer"}, "mode": {"type": "string", "enum": ["add", "set"]}}}}}]
+    groq = llm._tools_for(tools, "groq")[0]["function"]["parameters"]["properties"]
+    assert groq == {"id": {"type": "string"}, "limit": {"type": ["integer", "null"]},
+                    "mode": {"type": ["string", "null"], "enum": ["add", "set", None]}}
+    assert llm._tools_for(tools, "gemini") is tools
+    assert tools[0]["function"]["parameters"]["properties"]["limit"] == {"type": "integer"}  # the original is untouched

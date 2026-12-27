@@ -236,9 +236,10 @@ class Turn:
             args = json.loads(arguments or "{}")
             if not isinstance(args, dict):
                 raise ValueError
+            args = {k: v for k, v in args.items() if v is not None}  # null means "left out"
         except ValueError:
             return False, {"code": "INVALID_INPUT", "message": "The arguments were not a valid JSON object."}
-        self._drop_usual_budget(args)
+        self._drop_invented_limits(args)
         if name == "search_restaurants":
             self._keep_limits(args)
         if name == "add_to_cart" and args.get("quantity") != 0 and self.unmet:
@@ -268,16 +269,22 @@ class Turn:
                 options.append(f"{dish['name']} ₹{dish['price']} ({restaurant}, {dish['eta_minutes']} min)")
         return "Other matches: " + "; ".join(options[:3]) if options else ""
 
-    def _drop_usual_budget(self, args: dict) -> None:
-        """The profile budget only warns. The model sometimes sends it as a hard limit that nobody asked for.
+    def _drop_invented_limits(self, args: dict) -> None:
+        """A hard limit must come from the user, but the model sometimes makes one up.
 
-        A limit equal to the usual budget is kept only if the user wrote that number or spoke of a budget.
+        We saw it send the usual budget, which should only warn, and the current total, which would
+        have blocked the next dish. So max_total is kept only if the user wrote that number, or asked
+        for a limit in words ("under five hundred", "within my budget").
         """
-        usual = self.user["default_budget"]
-        stated = "budget" in self.said.lower() or str(usual) in re.findall(r"\d+", self.said)
-        for key in ("max_price", "max_total"):
-            if usual and args.get(key) == usual and not stated:
-                del args[key]
+        usual, said = self.user["default_budget"], self.said.lower()
+        numbers = {float(n) * (1000 if k else 1) for n, k in re.findall(r"(\d+(?:\.\d+)?)\s*(k\b)?", said)}
+        in_words = not numbers and any(w in said for w in ("under", "below", "within", "less than", "maximum", "budget", "andar"))
+        spoke_of_budget = "budget" in said
+        value = args.get("max_total")
+        if value is not None and value not in numbers and not in_words and not (value == usual and spoke_of_budget):
+            del args["max_total"]
+        if usual and args.get("max_price") == usual and usual not in numbers and not spoke_of_budget:
+            del args["max_price"]
 
     def _keep_limits(self, args: dict) -> None:
         """Within one user message, a price or time limit can become stricter but never looser.

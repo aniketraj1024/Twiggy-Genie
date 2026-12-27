@@ -124,9 +124,24 @@ def _prepare(messages: list[dict], provider: str) -> list[dict]:
     return prepared
 
 
+def _tools_for(tools: list[dict], provider: str) -> list[dict]:
+    """Groq checks tool calls itself and rejects null for an optional field, which its models like to send."""
+    if provider != "groq":
+        return tools
+    adapted = json.loads(json.dumps(tools))
+    for tool in adapted:
+        schema = tool["function"]["parameters"]
+        for name, field_schema in schema.get("properties", {}).items():
+            if name not in schema.get("required", []) and isinstance(field_schema.get("type"), str):
+                field_schema["type"] = [field_schema["type"], "null"]
+                if "enum" in field_schema:
+                    field_schema["enum"].append(None)
+    return adapted
+
+
 async def _call(model: Model, messages: list[dict], tools: list[dict], on_text) -> Reply:
     body = {
-        "model": model.name, "messages": _prepare(messages, model.provider), "tools": tools,
+        "model": model.name, "messages": _prepare(messages, model.provider), "tools": _tools_for(tools, model.provider),
         "stream": True, "stream_options": {"include_usage": True}, "reasoning_effort": "low",
     }
     text, calls, reply = "", [], Reply({}, f"{model.provider}/{model.name}")
