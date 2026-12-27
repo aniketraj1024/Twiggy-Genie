@@ -3,6 +3,7 @@ import { api, getToken, newSession, signIn, signOut } from "./api.js";
 import Auth from "./Auth.jsx";
 import CartPanel from "./CartPanel.jsx";
 import Chat from "./Chat.jsx";
+import Connect from "./Connect.jsx";
 import ProfileForm from "./ProfileForm.jsx";
 
 export default function App() {
@@ -61,9 +62,9 @@ export default function App() {
           {page === "chat" && (
             <button onClick={() => { newSession(); setChatKey((k) => k + 1); }}>New chat</button>
           )}
-          <button onClick={() => setPage(page === "chat" ? "profile" : "chat")}>
-            {page === "chat" ? "Profile" : "Back to chat"}
-          </button>
+          {page !== "chat" && <button onClick={() => setPage("chat")}>Back to chat</button>}
+          {page !== "profile" && <button onClick={() => setPage("profile")}>Profile</button>}
+          {page !== "connect" && <button onClick={() => setPage("connect")}>Connect</button>}
           <button onClick={() => { api("POST", "/auth/logout").catch(() => {}); leave(); }}>Log out</button>
           <button className="cart-toggle" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}>
             Cart ({count})
@@ -71,10 +72,10 @@ export default function App() {
         </nav>
       </header>
       <div className="columns">
-        {page === "chat" ? (
-          <Chat key={chatKey} profile={profile} onCart={setCart} onOrder={updateOrder} />
-        ) : (
-          <main className="panel profile-page">
+        {page === "chat" && <Chat key={chatKey} profile={profile} onCart={setCart} onOrder={updateOrder} />}
+        {page === "connect" && <Connect />}
+        {page === "profile" && (
+          <main className="panel page">
             <h2>Your profile</h2>
             <p>Genie only shows dishes that fit your diet and allergies. The server enforces both.</p>
             <ProfileForm

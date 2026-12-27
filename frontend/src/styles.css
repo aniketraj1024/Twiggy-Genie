@@ -57,7 +57,11 @@ nav { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 nav button { padding: 0.35rem 0.7rem; font-size: 0.9rem; }
 .cart-toggle { display: none; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 0.8rem; min-height: 0; }
-.profile-page { padding: 1.5rem; overflow: auto; display: grid; gap: 1rem; align-content: start; }
+.page { padding: 1.5rem; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; }
+.page h3, .page h4 { margin: 0; font-size: 1rem; }
+.page section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+.snippet { display: flex; gap: 0.5rem; align-items: start; background: var(--raised); border-radius: 0.6rem; padding: 0.6rem; }
+.snippet pre { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem; }
 
 .chat { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); min-height: 0; }
 .messages { overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.9rem; }

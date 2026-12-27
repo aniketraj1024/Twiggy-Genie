@@ -37,7 +37,16 @@ class RestaurantMatch(Restaurant):
     matching_dish_count: int
 
 
+class ProfileInfo(BaseModel):
+    """What an assistant needs to know about the user. No address, email or id."""
+    city: str
+    diet: str
+    allergens: list[str]
+    usual_budget: int | None  # going over it is allowed, but the user should be told
+
+
 class SearchResult(BaseModel):
+    user: ProfileInfo
     restaurants: list[RestaurantMatch]
     total_restaurants: int
     hidden_by_profile: int  # dishes that matched the request but break the user's diet or allergies

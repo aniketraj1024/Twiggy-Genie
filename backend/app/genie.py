@@ -106,7 +106,7 @@ def _for_model(history: list[dict]) -> list[dict]:
 
 # ---------- MCP results and schemas, made smaller for the model ----------
 
-_NOT_NEEDED = {"city", "open_hours", "distance_km", "jain_friendly", "prep_minutes", "history", "confirmation_id"}
+_NOT_NEEDED = {"city", "open_hours", "distance_km", "jain_friendly", "prep_minutes", "history", "confirmation_id", "user"}
 
 
 def _compact(value):
@@ -135,6 +135,7 @@ class Turn:
         self.user, self.token, self.session_id, self.text, self.emit = user, token, session_id, text, emit
         self.new: list[dict] = [{"role": "user", "content": text}]  # saved together when the turn ends
         self.unmet: list[str] = []  # what the user named in this message but cannot have
+        self.last_search: list[dict] = []  # restaurants from the latest search, to list other matches
         self.limits: dict[str, float] = {}  # the strictest limits searched with during this message
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
 
@@ -246,7 +247,23 @@ class Turn:
         if name == "search_restaurants" and ok and not data["restaurants"] and re.search(r"\d", query):
             # Only restaurant names contain numbers, so the user named a restaurant that we don't have
             self.unmet.append(f"no open restaurant in {self.user['city']} with food for this user is called {query}")
+        if name == "search_restaurants" and ok:
+            self.last_search = data["restaurants"]
         return ok, data
+
+    def _other_matches(self, preview: dict) -> str:
+        """Up to three more dishes that fit the same request, straight from the search result."""
+        chosen = {i["dish_id"] for i in preview["items"]}
+        found = [(d, r["name"]) for r in self.last_search for d in r["matching_dishes"]]
+        if not chosen & {d["dish_id"] for d, _ in found}:
+            return ""  # the dish came from somewhere else, so this search is not about it
+        plain = lambda name: name.split(" (")[0]
+        seen, options = {plain(d["name"]) for d, _ in found if d["dish_id"] in chosen}, []
+        for dish, restaurant in sorted(found, key=lambda x: -x[0]["rating"]):
+            if plain(dish["name"]) not in seen:
+                seen.add(plain(dish["name"]))
+                options.append(f"{dish['name']} ₹{dish['price']} ({restaurant}, {dish['eta_minutes']} min)")
+        return "Other matches: " + "; ".join(options[:3]) if options else ""
 
     def _keep_limits(self, args: dict) -> None:
         """Within one user message, a price or time limit can become stricter but never looser.
@@ -273,7 +290,7 @@ class Turn:
         notes = [f"⚠️ {w}" for w in preview["warnings"]]
         text = "\n".join(filter(None, [
             intro, f"**{preview['restaurant_name']}**", *lines,
-            f"**Total ₹{preview['total']}** · about {preview['eta_minutes']} min · to {preview['address']}", *notes,
+            f"**Total ₹{preview['total']}** · about {preview['eta_minutes']} min · to {preview['address']}", *notes, self._other_matches(preview),
             "Shall I place this order? Reply **yes** to confirm, or tell me what to change."]))
         await self.emit({"type": "preview", "preview": {k: v for k, v in preview.items() if k != "confirmation_id"}})
         await self.say(text, {"pending": {"confirmation_id": preview["confirmation_id"]}})

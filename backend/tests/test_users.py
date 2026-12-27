@@ -105,6 +105,30 @@ def test_database_itself_blocks_mixed_restaurant_carts(client, sql):
         sql("INSERT INTO carts (user_id) VALUES (%s)", (uid,))
 
 
+def test_password_guessing_is_slowed_down(client, monkeypatch):
+    from app import users
+    person = {**PERSON, "email": "guess@example.com"}
+    client.post("/api/auth/signup", json=person)
+    attempt = lambda password, email="Guess@example.com": client.post("/api/auth/login", json={"email": email, "password": password}).status_code
+    assert [attempt("wrong") for _ in range(9)] == [401] * 9
+    assert attempt(person["password"]) == 200  # a success clears the count
+    assert [attempt("wrong") for _ in range(11)] == [401] * 10 + [429]
+    assert attempt(person["password"]) == 429  # even the right one has to wait
+    assert attempt("wrong", "someone-else@example.com") == 401  # other accounts are unaffected
+    monkeypatch.setattr(users, "WRONG_PASSWORD_WINDOW", 0)
+    assert attempt(person["password"]) == 200  # after the wait
+
+
+def test_extra_tokens_can_be_created_and_revoked(client):
+    mine, stranger = (client.post("/api/eval/token", json=EVAL).json()["token"] for _ in range(2))
+    extra = client.post("/api/auth/tokens", headers=auth(mine)).json()["token"]
+    assert extra != mine and client.get("/api/profile", headers=auth(extra)).status_code == 200
+    assert client.delete("/api/auth/tokens", headers=auth(mine)).json() == {"revoked": 1}
+    status = {t: client.get("/api/profile", headers=auth(t)).status_code for t in (mine, extra, stranger)}
+    assert status == {mine: 200, extra: 401, stranger: 200}
+    assert client.post("/api/auth/tokens").status_code == 401
+
+
 def test_ping_does_not_touch_the_database(client, monkeypatch):
     from app import db
 

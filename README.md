@@ -54,7 +54,7 @@ Each call creates a fresh user. Send the token as `Authorization: Bearer <token>
 
 - **URL:** `https://twiggy-genie-e3ao.onrender.com/mcp` (locally `http://localhost:8000/mcp`)
 - **Transport:** Streamable HTTP
-- **Auth:** header `Authorization: Bearer <token>`
+- **Auth:** header `Authorization: Bearer <token>`. In the web app, the **Connect** page creates a token and shows ready-made setup text
 
 Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 
@@ -86,6 +86,7 @@ All of these need the bearer token. Errors look like `{"code": "UNSAFE_DISH", "m
 
 | Endpoint | Purpose |
 |---|---|
+| `POST /api/auth/tokens`, `DELETE /api/auth/tokens` | Create a token for another assistant, or disconnect all others |
 | `GET /api/restaurants` | Search. Filters: `query`, `cuisine`, `diet`, `exclude_allergens`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `sort`, `limit` |
 | `GET /api/restaurants/{id}/menu` | Menu, limited to dishes the user can eat |
 | `GET /api/cart` | Cart with total, ETA, problems and warnings |
@@ -107,6 +108,8 @@ The test database is wiped on every run, and its name must contain `test`.
 cd backend
 TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/twiggy_test python -m pytest
 ```
+
+GitHub Actions runs the same tests, and builds the web app, on every push.
 
 To check a running server with MCP Inspector (needs Node.js):
 
@@ -178,6 +181,7 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
 | 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 and the evals (Claude Code) |
+| 27 Dec 2026 | Claude Code | Search fix, other matches, Connect page, login limit and CI (Claude Code). "My decisions" is my own text, drafted with Claude Code |
 
 ## More
 

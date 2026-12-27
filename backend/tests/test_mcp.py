@@ -84,6 +84,11 @@ def test_all_eight_tools_end_to_end(mcp_user, mode):
     assert u.ok("cancel_order", order_id=order["order_id"])["status"] == "CANCELLED"
 
 
+def test_outside_assistants_learn_the_profile(mcp_user):
+    found = mcp_user("jain", ["Peanuts"], "Pune", 400).ok("search_restaurants")
+    assert found["user"] == {"city": "Pune", "diet": "jain", "allergens": ["peanut"], "usual_budget": 400}
+
+
 def test_rest_and_mcp_share_one_cart(server, mcp_user):
     u = mcp_user()
     u.ok("add_to_cart", dish_id="D0001")

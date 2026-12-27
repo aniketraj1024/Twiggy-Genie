@@ -1,6 +1,7 @@
 """Accounts, profiles and bearer tokens."""
 import hashlib
 import secrets
+import time
 from typing import Annotated, Literal
 
 from argon2 import PasswordHasher
@@ -17,6 +18,9 @@ router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
 _DUMMY_HASH = hasher.hash("no such user")
 MAX_KM_FROM_CITY = 60
+MAX_WRONG_PASSWORDS = 10  # per email address...
+WRONG_PASSWORD_WINDOW = 300  # ...within this many seconds
+_wrong_passwords: dict[str, list[float]] = {}  # in memory: a restart only gives a guesser ten more tries
 
 # ---------- Input types ----------
 
@@ -163,17 +167,31 @@ def signup(body: Signup) -> dict:
         raise HTTPException(409, "An account with this email already exists")
 
 
+def _recent_failures(email: str) -> list[float]:
+    recent = [t for t in _wrong_passwords.get(email, []) if t > time.time() - WRONG_PASSWORD_WINDOW]
+    if recent:
+        _wrong_passwords[email] = recent
+    else:
+        _wrong_passwords.pop(email, None)  # don't let the dictionary grow forever
+    return recent
+
+
 @router.post("/auth/login")
 def login(body: Login) -> dict:
+    email = body.email.lower()
+    if len(_recent_failures(email)) >= MAX_WRONG_PASSWORDS:
+        raise HTTPException(429, "Too many wrong passwords. Please wait five minutes and try again.")
     with tx() as conn:
-        user = conn.execute("SELECT * FROM users WHERE email = %s", (body.email.lower(),)).fetchone()
+        user = conn.execute("SELECT * FROM users WHERE email = %s", (email,)).fetchone()
         try:
             # Always verify something, so timing doesn't reveal which emails exist.
             hasher.verify(user["password_hash"] if user else _DUMMY_HASH, body.password)
         except VerificationError:
             user = None
         if not user:
+            _wrong_passwords.setdefault(email, []).append(time.time())
             raise HTTPException(401, "Wrong email or password")
+        _wrong_passwords.pop(email, None)
         return {"token": issue_token(conn, user["id"]), "profile": public_profile(user)}
 
 
@@ -181,6 +199,22 @@ def login(body: Login) -> dict:
 def logout(_: CurrentUser, creds: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)]) -> None:
     with tx() as conn:
         conn.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (_hash_token(creds.credentials),))
+
+
+@router.post("/auth/tokens", status_code=201)
+def create_token(user: CurrentUser) -> dict:
+    """An extra token for another assistant, so that it can be cut off without logging out here."""
+    with tx() as conn:
+        return {"token": issue_token(conn, user["id"]), "valid_days": config.TOKEN_TTL_DAYS}
+
+
+@router.delete("/auth/tokens")
+def revoke_other_tokens(user: CurrentUser, creds: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)]) -> dict:
+    """Disconnect every other assistant and device. The token making this request keeps working."""
+    with tx() as conn:
+        done = conn.execute("DELETE FROM auth_tokens WHERE user_id = %s AND token_hash <> %s",
+                            (user["id"], _hash_token(creds.credentials)))
+        return {"revoked": done.rowcount}
 
 
 @router.get("/profile")

@@ -8,7 +8,7 @@ import re
 from . import rules
 from .db import tx
 from .errors import not_found
-from .schemas import Dish, Menu, Restaurant, RestaurantMatch, SearchResult
+from .schemas import Dish, Menu, ProfileInfo, Restaurant, RestaurantMatch, SearchResult
 
 # Explicit columns: r.description is never selected.
 DISH_ROWS = """
@@ -52,9 +52,16 @@ def _matches_text(query: str, *fields: str) -> bool:
     return any(all(w in field.lower() for w in words) for field in fields)
 
 
-def _wanted(row, *, query, cuisine, max_price, min_rating, max_eta_minutes, min_spice, max_spice) -> bool:
+def _names_a_dish(conn, query: str | None) -> bool:
+    """Is this the name of a dish we sell in any city? Then restaurant names must not match it:
+    "dosa" should not return the parathas of "Dosa Co 25"."""
+    names = conn.execute("SELECT DISTINCT name FROM dishes").fetchall() if query else []
+    return any(_matches_text(query, r["name"]) for r in names)
+
+
+def _wanted(row, *, query, dish_only, cuisine, max_price, min_rating, max_eta_minutes, min_spice, max_spice) -> bool:
     return (
-        (not query or _matches_text(query, row["name"], row["restaurant_name"], row["cuisine"]))
+        (not query or _matches_text(query, row["name"], *([] if dish_only else [row["restaurant_name"], row["cuisine"]])))
         and (not cuisine or _matches_text(cuisine, row["cuisine"]))
         and (max_price is None or row["price"] <= max_price)
         and (min_rating is None or row["rating"] >= min_rating)
@@ -130,14 +137,15 @@ def search_restaurants(
     with tx() as conn:
         user = load_user(conn, user_id)
         rows = conn.execute(DISH_ROWS + " WHERE r.city = %s AND r.is_open", (user["city"],)).fetchall()
+        dish_only = _names_a_dish(conn, query)
     for row in rows:
         add_distance(row, user)
 
     matched = [r for r in rows if _wanted(
-        r, query=query, cuisine=cuisine, max_price=max_price, min_rating=min_rating,
+        r, query=query, dish_only=dish_only, cuisine=cuisine, max_price=max_price, min_rating=min_rating,
         max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice)]
     nothing = f"Nothing at an open restaurant in {user['city']} matches this request."
-    if query and not any(_matches_text(query, r["name"], r["restaurant_name"], r["cuisine"]) for r in rows):
+    if query and not any(_matches_text(query, r["name"], *([] if dish_only else [r["restaurant_name"], r["cuisine"]])) for r in rows):
         # Tell "no such name" apart from "the other filters are too strict"
         nothing += (f" No dish, restaurant or cuisine there is called '{query}'. 'query' only matches names: "
                     "for a taste or a need, leave it out and use the other filters.")
@@ -148,6 +156,7 @@ def search_restaurants(
         by_restaurant.setdefault(row["restaurant_id"], []).append(row)
 
     return SearchResult(
+        user=ProfileInfo(city=user["city"], diet=user["diet"], allergens=user["allergens"], usual_budget=user["default_budget"]),
         restaurants=[
             RestaurantMatch(**restaurant_of(group[0]), matching_dishes=[Dish(**d) for d in group[:dishes_per_restaurant]],
                             matching_dish_count=len(group))
@@ -167,12 +176,13 @@ def get_menu(
     with tx() as conn:
         user = load_user(conn, user_id)
         rows = conn.execute(DISH_ROWS + " WHERE r.id = %s ORDER BY d.id", (restaurant_id,)).fetchall()
+        dish_only = _names_a_dish(conn, query)
     if not rows:
         raise not_found(f"Restaurant {restaurant_id}")
     for row in rows:
         add_distance(row, user)
     matched = [r for r in rows if _wanted(
-        r, query=query, cuisine=None, max_price=max_price, min_rating=None, max_eta_minutes=None,
+        r, query=query, dish_only=dish_only, cuisine=None, max_price=max_price, min_rating=None, max_eta_minutes=None,
         min_spice=min_spice, max_spice=max_spice)]
     safe = [r for r in matched if _is_safe(r, user, None, [])]
     return Menu(

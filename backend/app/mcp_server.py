@@ -129,7 +129,8 @@ def search_restaurants(
 ) -> SearchResult:
     """Find open restaurants in the user's city, with matching dishes they can safely eat.
 
-    If nothing is found, 'note' says whether it is unavailable or unsafe for this user.
+    'user' shows the saved diet, allergies and usual budget. Prefer dishes within that budget, and tell the
+    user if an order goes over it. If nothing is found, 'note' says whether it is unavailable or unsafe.
     """
     return catalog.search_restaurants(
         _user_id(), query=query, cuisine=cuisine, diet=diet, exclude_allergens=exclude_allergens,

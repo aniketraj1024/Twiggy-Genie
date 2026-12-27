@@ -147,6 +147,19 @@ def test_stale_preview_is_shown_again(new_chat):
     assert c.get("/orders")[0]["total"] == 686
 
 
+def test_preview_lists_other_real_matches(new_chat):
+    c = new_chat(diet="veg", allergens=["peanuts"])
+    c.say("something spicy under 300 in 30 minutes",
+          {"tools": [("search_restaurants", {"min_spice": 3, "max_price": 300, "max_eta_minutes": 30})]},
+          {"tools": [("add_to_cart", {"dish_id": "D2114"}), ("preview_order", {})]})
+    line = next(x for x in c.text.splitlines() if x.startswith("Other matches"))
+    # Exactly the other dishes that the dataset has for this request, best rated first
+    assert line == ("Other matches: Kadai Paneer (Regular) ₹272 (Tadka Cafe 73, 28 min); "
+                    "Chole Bhature (Special) ₹286 (Dosa Junction 97, 24 min); Pani Puri (Regular) ₹92 (Urban Junction 109, 25 min)")
+    c.say("make it two", {"tools": [("add_to_cart", {"dish_id": "D2114", "quantity": 2, "mode": "set"}), ("preview_order", {})]})
+    assert "Other matches" not in c.text  # no search in this message
+
+
 def test_model_cannot_loosen_stated_limits(new_chat):
     """Eval failure, intent 1: the model quietly raised the user's 30 minutes to 40."""
     c = new_chat()

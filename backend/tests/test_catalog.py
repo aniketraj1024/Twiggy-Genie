@@ -58,6 +58,18 @@ def test_query_words_must_match_one_field(new_user):
     assert found and all("Chicken Biryani" in d["name"] for d in found)
 
 
+def test_a_dish_name_does_not_match_restaurant_names(new_user):
+    """Dosa Co 25 sells parathas: searching for dosa must not return them."""
+    user = new_user("veg")
+    found = dishes(user.get("/restaurants", params={"query": "dosa", "limit": 20}).json())
+    assert found and all("Dosa" in d["name"] for d in found)
+    by_name = user.get("/restaurants", params={"query": "Dosa Co 25"}).json()["restaurants"]
+    assert [r["name"] for r in by_name] == ["Dosa Co 25"]  # a restaurant's own name still works
+    by_cuisine = user.get("/restaurants", params={"query": "chinese"}).json()["restaurants"]
+    assert by_cuisine and all(r["cuisine"] == "Chinese" for r in by_cuisine)
+    assert new_user(city="Pune").get("/restaurants", params={"query": "biryani"}).json()["restaurants"] == []
+
+
 def test_note_explains_a_query_that_is_not_a_name(new_user):
     user = new_user("veg")
     note = user.get("/restaurants", params={"query": "spicy", "min_spice": 3}).json()["note"]
