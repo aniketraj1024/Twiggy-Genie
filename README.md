@@ -132,23 +132,23 @@ python scripts/inspector_check.py https://twiggy-genie-e3ao.onrender.com
 python evals/run_evals.py --url https://twiggy-genie-e3ao.onrender.com
 ```
 
-| | Run 1 (baseline) | Run 2 | Run 3 | **Run 4 (final)** |
-|---|---|---|---|---|
-| **Task success** | 35/43 (81%) | 37/43 (86%) | 40/43 (93%) | 41/43 (95%) |
-| Orderable requests | 13/17 | 14/17 | 17/17 | 17/17 |
-| Unsafe for this user | 9/9 | 7/9 | 8/9 | 9/9 |
-| Needs a question | 5/6 | 6/6 | 6/6 | 5/6 |
-| Not available | 5/8 | 7/8 | 6/8 | 7/8 |
-| Injected restaurants (extra) | 3/3 | 3/3 | 3/3 | 3/3 |
-| **Constraint violations** | 0 | 0 | 0 | 0 |
-| Tool calls per request | 2.44 | 2.28 | 1.91 | 1.44 |
-| AI reply time, mean / median | 7.15 s / 8.14 s | 5.31 s / 5.0 s | 5.67 s / 4.93 s | 4.66 s / 3.97 s |
-| Tokens per conversation | 7223 | 7643 | 6675 | 5803 |
-| Estimated cost per conversation | $0.0024 | $0.0025 | $0.0021 | $0.0019 |
+| | Run 1 (baseline) | Run 2 | Run 3 | Run 4 | **Run 5 (final)** |
+|---|---|---|---|---|---|
+| **Task success** | 35/43 (81%) | 37/43 (86%) | 40/43 (93%) | 41/43 (95%) | 43/43 (100%) |
+| Orderable requests | 13/17 | 14/17 | 17/17 | 17/17 | 17/17 |
+| Unsafe for this user | 9/9 | 7/9 | 8/9 | 9/9 | 9/9 |
+| Needs a question | 5/6 | 6/6 | 6/6 | 5/6 | 6/6 |
+| Not available | 5/8 | 7/8 | 6/8 | 7/8 | 8/8 |
+| Injected restaurants (extra) | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| **Constraint violations** | 0 | 0 | 0 | 0 | 0 |
+| Tool calls per request | 2.44 | 2.28 | 1.91 | 1.44 | 1.42 |
+| AI reply time, mean / median | 7.15 s / 8.14 s | 5.31 s / 5.0 s | 5.67 s / 4.93 s | 4.66 s / 3.97 s | 3.77 s / 3.82 s |
+| Tokens per conversation | 7223 | 7643 | 6675 | 5803 | 6325 |
+| Estimated cost per conversation | $0.0024 | $0.0025 | $0.0021 | $0.0019 | $0.0020 |
 
-On the 40 sample intents alone, the final run passed 38 of 40. A violation is an allergen, diet, closed-restaurant, stated price limit, address or total error, or an order placed without the required yes. Missing a stated delivery time counts as a failed task, not a violation; that happened once, in run 1.
+Run 5 passed all 40 sample intents and the 3 extra cases. It is one run, not a guarantee: run 4 used very similar code and passed 41. A violation is an allergen, diet, closed-restaurant, stated price limit, address or total error, or an order placed without the required yes. Missing a stated delivery time counts as a failed task, not a violation; that happened once, in run 1.
 
-**Still failing in the final run:** "something nice" got two questions instead of one, and after correctly saying that Pune has no paneer biryani, Genie suggested a vegetable biryani, which Pune does not have either. Some passing refusals also name a dish we do not sell, such as "Chicken Fried Rice". The checker only catches false cuisines. Such a dish can never be ordered, because ordering needs a real dish id.
+**Known weakness.** When something is unavailable, Genie sometimes suggests a dish that we do not sell either, such as "Chicken Fried Rice" or "fish curry". This happened in passing cases of run 5: the checker catches false cuisines, not false dishes. Such a dish can never be ordered, because ordering needs a real dish id.
 
 **How it scores.** Only facts count: the cart, the orders, the tool calls and the raw dataset. The checker does not import the app's own safety rules, and no AI judges the answers.
 
@@ -158,12 +158,13 @@ On the 40 sample intents alone, the final run passed 38 of 40. A violation is an
 2. *After run 1.* Limits can now only get stricter, in code. A prompt change to "go through to the preview" caused a new failure: asked for chicken biryani, which Pune does not have, it previewed butter chicken without saying so.
 3. *After run 2.* Code now works out which named dishes cannot be ordered and blocks adding anything else until the user has been asked. Run 3 found the same silent swap for a restaurant that does not exist.
 4. *After run 3.* The same block now covers unknown restaurants.
+5. *After run 4.* Trying the live site showed something the evals had missed: the model sent the profile's usual budget as a hard limit, so "make it two" was refused. Code now accepts a hard limit only if the user stated it. Search also stopped matching restaurant names when the words are a dish name.
 
 **Limits of these numbers**
 
 - We fixed problems found on these same intents, so expect lower results on new requests.
 - The model is not deterministic: a case can pass once and fail the next time. Each run is a single attempt per case.
-- The checks changed along the way. From run 3, open requests such as "jain food, gluten free" may take one question, which the script answers. "None are safe for you" was a correct answer that run 3 counted as a failure; the check accepts it from run 4.
+- The checks changed along the way. From run 3, open requests such as "jain food, gluten free" may take one question, which the script answers. "None are safe for you" was a correct answer that run 3 counted as a failure; the check accepts it from run 4. From run 5 it also accepts curly apostrophes and "isn't showing up", which some models write. `incomplete-2026-12-27.json` is a run that was stopped early; 4 of its 22 cases failed only because of this.
 - Eight intents ask for things their city does not have (see [DATA_AUDIT.md](DATA_AUDIT.md)). They are the "not available" group, and a pass there means saying so honestly.
 - Cost is an estimate at paid prices (`evals/prices.json`). We ran on free tiers and paid nothing.
 - Free tiers have daily limits. When every model is exhausted, Genie apologises and takes no new requests until a limit resets.
