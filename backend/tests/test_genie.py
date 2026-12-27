@@ -232,6 +232,28 @@ def test_usual_budget_is_not_a_history_question(new_chat):
     assert c.of("preview")  # not held back
 
 
+def test_a_refused_change_is_explained_before_any_preview(new_chat):
+    """Found on the live site: "under 300", then "make it two" previewed ONE dosa, and a quick yes ordered it."""
+    c = new_chat(budget=2000)
+    add = lambda quantity, limit=None: {"tools": [("add_to_cart", {"dish_id": "D2114", "quantity": quantity, "mode": "set", "max_total": limit})]}
+    show = {"tools": [("preview_order", {})]}
+    c.say("a spicy dosa under 300", add(1, 300), show)
+    assert c.of("preview")[0]["preview"]["total"] == 272
+    c.say("make it two", add(2), show, {"text": "Two cost ₹544, above your ₹300 limit. Shall I raise it to ₹544?"})
+    assert c.of("preview") == [] and "EXPLAIN_FIRST" in c.ai.requests[-1]["messages"][-1]["content"]
+    c.say("yes", add(2, 544), show)  # agrees to the amount Genie named; this yes orders nothing
+    assert c.get("/orders") == [] and c.of("preview")[0]["preview"]["total"] == 544
+    c.say("yes")
+    assert c.get("/orders")[0]["total"] == 544
+
+
+def test_another_try_after_a_refusal_can_be_previewed(new_chat):
+    c = new_chat()
+    c.say("something under 300", {"tools": [("add_to_cart", {"dish_id": "D0001", "max_total": 300})]},
+          {"tools": [("add_to_cart", {"dish_id": "D2114"})]}, {"tools": [("preview_order", {})]})
+    assert c.of("preview")[0]["preview"]["total"] == 272
+
+
 def test_an_old_limit_ends_with_its_order(new_chat):
     """Found on the demo account: "under 300" from the morning still blocked an order hours later."""
     c = new_chat()

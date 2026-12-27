@@ -28,9 +28,7 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
       {!cart?.items.length ? (
         <>
           <p className="muted">Nothing here yet. Tell Genie what you'd like, or browse restaurants.</p>
-          {cart?.max_total && (
-            <p>Limit for this order: ₹{cart.max_total}. <button className="link" onClick={() => change(() => api("PUT", "/cart/budget", { max_total: null }))}>Remove limit</button></p>
-          )}
+          <Limit cart={cart} change={change} />
         </>
       ) : (
         <>
@@ -51,8 +49,9 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
           </ul>
           <p className="total"><span>Total</span><strong>₹{cart.total}</strong></p>
           <p className="muted">
-            About {cart.eta_minutes} min{cart.max_total ? ` · limit for this order ₹${cart.max_total}` : ""}
+            About {cart.eta_minutes} min
           </p>
+          <Limit cart={cart} change={change} />
           {cart.problems.map((p) => <p key={p.message} className="error">{toUser(p.message)}</p>)}
           {cart.warnings.map((w) => <p key={w} className="warning">{w}</p>)}
           <button className="link" onClick={() => change(() => api("DELETE", "/cart"))}>Empty cart</button>
@@ -66,6 +65,14 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
         </>
       )}
     </aside>
+  );
+}
+
+// A budget the user stated in the chat. It blocks anything dearer, so it must be easy to see and undo.
+function Limit({ cart, change }) {
+  if (!cart?.max_total) return null;
+  return (
+    <p>Limit for this order: ₹{cart.max_total}. <button className="link" onClick={() => change(() => api("PUT", "/cart/budget", { max_total: null }))}>Remove limit</button></p>
   );
 }
 

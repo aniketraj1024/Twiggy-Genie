@@ -147,6 +147,7 @@ class Turn:
         self.new: list[dict] = [{"role": "user", "content": text}]  # saved together when the turn ends
         self.unmet: list[str] = []  # what the user named in this message but cannot have
         self.last_search: list[dict] = []  # restaurants from the latest search, to list other matches
+        self.refused = ""  # why the latest cart change in this message failed
         self.limits: dict[str, float] = {}  # the strictest limits searched with during this message
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
 
@@ -202,6 +203,7 @@ class Turn:
 
     async def think(self, history: list[dict]) -> None:
         self.said = " ".join(m["content"] for m in history + self.new if m["role"] == "user").replace(",", "")
+        self.last_reply = history[-1]["content"].replace(",", "") if history else ""
         _, cart = await self.call("view_cart", {}, quiet=True)
         if not history and cart.get("max_total") and not cart["items"]:
             # A new chat with an empty cart is a new order: an old "under 300" must not block it
@@ -261,6 +263,11 @@ class Turn:
         except ValueError:
             return False, {"code": "INVALID_INPUT", "message": "The arguments were not a valid JSON object."}
         self._drop_invented_limits(args)
+        if name == "preview_order" and self.refused:
+            # Seen live: "make it two" broke the user's limit, and the model previewed one without a word
+            return False, {"code": "EXPLAIN_FIRST", "message": (
+                f"No preview yet: the change the user asked for was refused. {self.refused} Tell them that the cart is "
+                "unchanged and why, and ask what they want. For a limit, name the exact total and ask whether to raise it to that.")}
         if name == "search_restaurants":
             self._keep_limits(args)
         if self.show_first and (name == "preview_order" or name == "add_to_cart" and args.get("quantity") != 0):
@@ -271,6 +278,8 @@ class Turn:
             return False, {"code": "ASK_FIRST", "message": (
                 f"Not added: {'; '.join(self.unmet)}. Tell the user this, suggest an alternative, and wait for their answer.")}
         ok, data = await self.call(name, args)
+        if name == "add_to_cart":
+            self.refused = "" if ok else data["message"]
         query = str(args.get("query") or "")
         if name == "search_restaurants" and ok and not data["restaurants"] and re.search(r"\d", query):
             # Only restaurant names contain numbers, so the user named a restaurant that we don't have
@@ -301,6 +310,8 @@ class Turn:
         for a limit in words ("under five hundred", "within my budget").
         """
         usual, said = self.user["default_budget"], self.said.lower()
+        if is_yes(self.text) or re.search(r"\b(raise|increase|remove|higher|badha)", self.text, re.I):
+            said += " " + self.last_reply  # they agreed to an amount that Genie had just named
         numbers = {float(n) * (1000 if k else 1) for n, k in re.findall(r"(\d+(?:\.\d+)?)\s*(k\b)?", said)}
         in_words = not numbers and any(w in said for w in ("under", "below", "within", "less than", "maximum", "budget", "andar"))
         spoke_of_budget = "budget" in said
