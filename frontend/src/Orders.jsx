@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, stream } from "./api.js";
+import { FoodStack } from "./FoodImage.jsx";
 
 const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 export const LABELS = {
@@ -44,7 +45,10 @@ function OrderCard({ order, onOrder }) {
   return (
     <article className="order" aria-label={`${LABELS[order.status]} order from ${order.restaurant_name}`}>
       <p><strong>{order.restaurant_name}</strong><span>₹{order.total}</span></p>
-      <p className="muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+      <div className="order-items">
+        <FoodStack items={order.items} size={40} />
+        <span className="muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span>
+      </div>
       {isActive(order) && (
         <div className="steps" role="img" aria-label={`Step ${step + 1} of 5: ${LABELS[order.status]}`}>
           {STAGES.map((s, i) => <span key={s} className={i <= step ? "on" : ""} />)}

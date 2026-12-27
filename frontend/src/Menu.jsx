@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, toUser } from "./api.js";
 import { delivery, priceBand } from "./Browse.jsx";
+import FoodImage, { PhotoCredits } from "./FoodImage.jsx";
 
 const DIET = { veg: "Veg", egg: "Contains egg", nonveg: "Non-veg" };
 const readable = (allergens) => allergens.join(", ").replaceAll("_", " ");
@@ -49,11 +50,11 @@ export default function Menu({ restaurantId, cart, onCart, onBack }) {
               const blocked = Boolean(dish.blocked_reason);
               return (
                 <li key={dish.dish_id} className={blocked ? "blocked" : ""} aria-label={dish.name}>
-                  <span className={`dot ${dish.veg_type}`} aria-hidden="true" />
+                  <FoodImage name={dish.name} size={84} />
                   <div>
-                    <strong>{dish.name}</strong> <span>₹{dish.price}</span>
+                    <span className={`dot ${dish.veg_type}`} aria-hidden="true" /> <strong>{dish.name}</strong> <span>₹{dish.price}</span>
                     <p className="muted">
-                      {DIET[dish.veg_type]}{dish.jain_friendly && " · Jain-friendly"} · Spice {dish.spice_level}/5 · ★ {dish.rating}
+                      {DIET[dish.veg_type]}{dish.jain_friendly && " · Jain-friendly"} · Spice {dish.spice_level}/5 · {dish.prep_minutes} min to cook · ★ {dish.rating}
                     </p>
                     <p className="muted">{dish.allergens.length ? `Contains ${readable(dish.allergens)}` : "No labelled allergens"}</p>
                     {blocked && <p className="reason">Not for you: {toUser(dish.blocked_reason)}.</p>}
@@ -73,6 +74,7 @@ export default function Menu({ restaurantId, cart, onCart, onBack }) {
               );
             })}
           </ul>
+          <PhotoCredits />
         </>
       )}
     </main>

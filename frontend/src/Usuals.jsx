@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, toUser } from "./api.js";
+import { FoodStack } from "./FoodImage.jsx";
 
 const day = (iso) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
@@ -49,6 +50,7 @@ export default function Usuals({ refresh, onCart, onAdded }) {
           const key = card.place + card.items.map((i) => i.dish_id + i.quantity).join();
           return (
             <li key={key} className="card">
+              <FoodStack items={card.items} size={56} />
               <strong>{card.place}</strong>
               <span>{card.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span>
               <span className="muted">{habit(card)} · last on {day(card.last_ordered)}</span>

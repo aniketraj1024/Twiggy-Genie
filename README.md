@@ -200,13 +200,22 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 
 - **If we cannot verify an allergen, we don't allow the order.** Just because a dish doesn't mention an allergen doesn't mean it is free from it. For example, Fish Fry has no allergens listed in our dataset, so we cannot confidently say it is safe for someone with a fish allergy.
 
+## Pictures
+
+The dataset has no images, so the web app adds one per base dish (`frontend/src/photos.json`), shared by its sizes such as "(Large)".
+
+- **40 photos** come from Wikimedia Commons under CC BY, CC BY-SA or CC0. Author, licence and source of each are in `photos.json` and under "About the pictures" in the app. They were cropped and resized; the CC BY-SA ones stay under that licence.
+- **6 drawings** (Chilli Paneer, Chocolate Brownie, Millet Khichdi, Paneer Biryani, Prawn Curry, Sprouts Chaat) were made with Claude Code, because no accurate photo with a clear licence was found. They are labelled as illustrations.
+- A restaurant shows a typical dish of its cuisine, not a real place. An unknown dish gets a plain plate.
+- Pictures are decoration. They are never used for diet or allergy decisions.
+
 ## AI usage log
 
 | Date | Tool | Used for |
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
 | 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 and the evals (Claude Code) |
-| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI, the Browse and Orders tabs, and preference memory (Claude Code). "My decisions" is my own text, drafted with Claude Code |
+| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI, the Browse and Orders tabs, preference memory, and pictures (Claude Code). "My decisions" is my own text, drafted with Claude Code |
 
 ## More
 

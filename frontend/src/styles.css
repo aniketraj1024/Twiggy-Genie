@@ -66,7 +66,7 @@ nav [aria-current] { background: var(--leaf); color: var(--on-leaf); border-colo
 .filters label:first-child { grid-column: span 2; }
 .page > .link { justify-self: start; }
 .cards, .dishes { list-style: none; padding: 0; display: grid; gap: 0.7rem; }
-.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 .usuals { display: grid; gap: 0.6rem; }
 .usuals h3 { margin: 0; font-size: 1rem; }
 .usuals .card { border: 1px solid var(--line); border-radius: 0.6rem; }
@@ -74,9 +74,21 @@ nav [aria-current] { background: var(--leaf); color: var(--on-leaf); border-colo
 .card { width: 100%; height: 100%; display: grid; gap: 0.25rem; align-content: start; text-align: left; background: var(--raised); padding: 0.8rem; }
 .card strong { font-size: 1.05rem; }
 .card.closed { opacity: 0.65; }
+.food { display: block; flex: none; border-radius: 0.6rem; object-fit: cover; background: var(--raised); }
+.plate-ground { fill: var(--line); }
+.plate { fill: var(--surface); }
+.plate-inner { fill: none; stroke: var(--leaf); stroke-width: 1.5; }
+.food-stack { display: flex; align-items: center; gap: 0.35rem; }
+.card.pictured { grid-template-columns: auto minmax(0, 1fr); gap: 0.8rem; }
+.card-text { display: grid; gap: 0.2rem; align-content: start; }
+.order-items { display: flex; align-items: center; gap: 0.6rem; }
+.credits { font-size: 0.85rem; color: var(--muted); }
+.credits ul { padding-left: 1.2rem; }
+.credits a { color: inherit; }
+.dishes .dot { display: inline-block; vertical-align: -0.05em; }
 .dishes li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.7rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 0.7rem; }
 .dishes .muted { font-size: 0.85rem; }
-.dishes .blocked > .dot, .dishes .blocked strong, .dishes .blocked .muted { opacity: 0.55; }
+.dishes .blocked > .food, .dishes .blocked .dot, .dishes .blocked strong, .dishes .blocked .muted { opacity: 0.55; }
 .reason { font-size: 0.85rem; }
 
 .chat { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); min-height: 0; }

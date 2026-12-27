@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
+import { PhotoCredits, RestaurantImage } from "./FoodImage.jsx";
 import Menu from "./Menu.jsx";
 import Usuals from "./Usuals.jsx";
 
@@ -76,15 +77,19 @@ export default function Browse({ profile, habitsVersion, cart, onCart }) {
       <ul className="cards">
         {shown.map((r) => (
           <li key={r.restaurant_id}>
-            <button className={`card ${r.is_open ? "" : "closed"}`} onClick={() => setSelected(r.restaurant_id)}>
+            <button className={`card pictured ${r.is_open ? "" : "closed"}`} onClick={() => setSelected(r.restaurant_id)}>
+              <RestaurantImage restaurant={r} size={76} />
+              <span className="card-text">
               <strong>{r.name}</strong>
               <span className="muted">{r.cuisine} · {priceBand(r.price_band)}</span>
               <span>★ {r.rating} · {delivery(r)}</span>
               <span className="muted">{r.dishes_for_you} {r.dishes_for_you === 1 ? "dish suits" : "dishes suit"} you{r.has_jain && " · Jain dishes"}</span>
+              </span>
             </button>
           </li>
         ))}
       </ul>
+      <PhotoCredits />
     </main>
   );
 }
