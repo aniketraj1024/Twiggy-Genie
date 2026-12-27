@@ -80,7 +80,7 @@ def _safe_reason(error: Exception) -> str:
     text = str(error)
     for model in MODELS:
         text = text.replace(model.key, "[key]")
-    return text[:300]
+    return re.sub(r"\borg_\w+", "[account]", text)[:300]
 
 
 async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[str], Awaitable[None]]) -> Reply:

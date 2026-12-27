@@ -30,11 +30,11 @@ def test_library_errors_never_show_the_key(model):
 
 def test_keys_echoed_by_a_provider_are_removed(model, monkeypatch):
     async def refuse(*_):
-        raise llm.ModelError(f"HTTP 401: bad key {model.key}", 0)
+        raise llm.ModelError(f"HTTP 401: bad key {model.key} in organization `org_01abc`", 0)
 
     monkeypatch.setattr(llm, "_call", refuse)
     _ask()
-    assert "SECRET" not in model.last_result and "401" in model.last_result
+    assert "SECRET" not in model.last_result and "401" in model.last_result and "org_01abc" not in model.last_result
 
 
 def test_groq_gets_nullable_optional_fields_and_gemini_does_not():

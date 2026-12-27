@@ -147,6 +147,7 @@ class Turn:
         self.new: list[dict] = [{"role": "user", "content": text}]  # saved together when the turn ends
         self.unmet: list[str] = []  # what the user named in this message but cannot have
         self.last_search: list[dict] = []  # restaurants from the latest search, to list other matches
+        self.raised_to = 0  # the higher limit the user has just agreed to
         self.refused = ""  # why the latest cart change in this message failed
         self.limits: dict[str, float] = {}  # the strictest limits searched with during this message
         self.stats = {"tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
@@ -203,7 +204,7 @@ class Turn:
 
     async def think(self, history: list[dict]) -> None:
         self.said = " ".join(m["content"] for m in history + self.new if m["role"] == "user").replace(",", "")
-        self.last_reply = history[-1]["content"].replace(",", "") if history else ""
+        await self._apply_limit_answer(history)
         _, cart = await self.call("view_cart", {}, quiet=True)
         if not history and cart.get("max_total") and not cart["items"]:
             # A new chat with an empty cart is a new order: an old "under 300" must not block it
@@ -231,8 +232,13 @@ class Turn:
             self._count(reply)
             self.new.append(reply.message)
             if not reply.message.get("tool_calls"):
+                notes = {}
                 if self.show_first:
-                    reply.message["meta"] = {"offered_usual": True}  # so the user's next message may add it
+                    notes["offered_usual"] = True  # so the user's next message may add it
+                if over := re.match(r"The total of ₹(\d+) is above the user's limit", self.refused):
+                    notes["raise_limit_to"] = int(over[1])  # so a yes can raise it to exactly this
+                if notes:
+                    reply.message["meta"] = notes
                 return
             preview = None
             for call in reply.message["tool_calls"]:
@@ -302,6 +308,19 @@ class Turn:
                 options.append(f"{dish['name']} ₹{dish['price']} ({restaurant}, {dish['eta_minutes']} min)")
         return "Other matches: " + "; ".join(options[:3]) if options else ""
 
+    async def _apply_limit_answer(self, history: list[dict]) -> None:
+        """Genie said that a change breaks the user's limit. If they agree to go higher, code does it.
+
+        Left to the model, this failed in one of two tries on the live site.
+        """
+        amount = ((history[-1].get("meta") or {}) if history else {}).get("raise_limit_to")
+        refuses = re.search(r"\b(no|not|don'?t|nahi|mat|keep)\b", self.text, re.I)
+        if re.search(r"\b(remove|ignore|forget|drop)\b.*\b(limit|budget)\b", self.text, re.I) and not refuses:
+            await asyncio.to_thread(carts.set_budget, self.user["id"], None)
+        elif amount and (is_yes(self.text) or re.search(r"\b(raise|increase|higher|badha\w*)\b", self.text, re.I) and not refuses):
+            await asyncio.to_thread(carts.set_budget, self.user["id"], amount)
+            self.raised_to = amount
+
     def _drop_invented_limits(self, args: dict) -> None:
         """A hard limit must come from the user, but the model sometimes makes one up.
 
@@ -310,14 +329,14 @@ class Turn:
         for a limit in words ("under five hundred", "within my budget").
         """
         usual, said = self.user["default_budget"], self.said.lower()
-        if is_yes(self.text) or re.search(r"\b(raise|increase|remove|higher|badha)", self.text, re.I):
-            said += " " + self.last_reply  # they agreed to an amount that Genie had just named
         numbers = {float(n) * (1000 if k else 1) for n, k in re.findall(r"(\d+(?:\.\d+)?)\s*(k\b)?", said)}
         in_words = not numbers and any(w in said for w in ("under", "below", "within", "less than", "maximum", "budget", "andar"))
         spoke_of_budget = "budget" in said
         value = args.get("max_total")
         if value is not None and value not in numbers and not in_words and not (value == usual and spoke_of_budget):
             del args["max_total"]
+        if args.get("max_total", self.raised_to) < self.raised_to:
+            del args["max_total"]  # the old limit, repeated by the model after the user raised it
         if usual and args.get("max_price") == usual and usual not in numbers and not spoke_of_budget:
             del args["max_price"]
 
