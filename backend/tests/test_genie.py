@@ -240,8 +240,8 @@ def test_a_refused_change_is_explained_before_any_preview(new_chat, answer, mode
     show = {"tools": [("preview_order", {})]}
     c.say("a spicy dosa under 300", add(1, 300), show)
     assert c.of("preview")[0]["preview"]["total"] == 272
-    c.say("make it two", add(2), show, {"text": "Two cost ₹544, above your ₹300 limit. Shall I raise it to ₹544?"})
-    assert c.of("preview") == [] and "EXPLAIN_FIRST" in c.ai.requests[-1]["messages"][-1]["content"]
+    c.say("make it two", add(2), show)
+    assert c.of("preview") == [] and "₹544" in c.text and c.text.endswith("Shall I raise the limit to ₹544?")
     # Agreeing raises the limit in code, whatever limit the model then sends. This yes orders nothing.
     c.say(answer, add(2, model_sends), show)
     assert c.get("/orders") == [] and c.of("preview")[0]["preview"]["total"] == 544

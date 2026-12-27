@@ -141,6 +141,9 @@ def _simple_schema(schema):
 # ---------- One user message ----------
 
 
+_OVER_LIMIT = re.compile(r"The total of ₹(\d+) is above the user's limit of ₹(\d+)")
+
+
 class Turn:
     def __init__(self, user: dict, token: str, session_id, text: str, emit: Emit):
         self.user, self.token, self.session_id, self.text, self.emit = user, token, session_id, text, emit
@@ -235,7 +238,7 @@ class Turn:
                 notes = {}
                 if self.show_first:
                     notes["offered_usual"] = True  # so the user's next message may add it
-                if over := re.match(r"The total of ₹(\d+) is above the user's limit", self.refused):
+                if over := _OVER_LIMIT.match(self.refused):
                     notes["raise_limit_to"] = int(over[1])  # so a yes can raise it to exactly this
                 if notes:
                     reply.message["meta"] = notes
@@ -252,6 +255,11 @@ class Turn:
                                  "content": json.dumps(_compact(data), ensure_ascii=False, separators=(",", ":"))})
             if preview:
                 await self.show_preview(preview)
+                return
+            if data.get("code") == "EXPLAIN_FIRST" and (over := _OVER_LIMIT.match(self.refused)):
+                # Asked by code, as one clear yes-or-no question: the model sometimes asked "keep one, or raise it?"
+                await self.say(f"That would come to **₹{over[1]}**, above your limit of ₹{over[2]}, so I haven't changed your cart. "
+                               f"Shall I raise the limit to ₹{over[1]}?", {"raise_limit_to": int(over[1])})
                 return
         await self.say("I'm going round in circles, sorry. Could you tell me in other words what you'd like?")
 
