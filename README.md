@@ -171,7 +171,10 @@ Expect about 40 to 43 of 43: run 5 passed everything, and run 6, after preferenc
 3. *After run 2.* Code now works out which named dishes cannot be ordered and blocks adding anything else until the user has been asked. Run 3 found the same silent swap for a restaurant that does not exist.
 4. *After run 3.* The same block now covers unknown restaurants.
 5. *After run 4.* Trying the live site showed something the evals had missed: the model sent the profile's usual budget as a hard limit, so "make it two" was refused. Code now accepts a hard limit only if the user stated it. Search also stopped matching restaurant names when the words are a dish name.
-6. *Run 6, with preference memory.* Three failures: one reply began with the model's private reasoning, one offered North Indian food in Mumbai, which has none, and one ("either has soy or isn't vegetarian") was a fair answer that the checker did not recognise. The first had passed the checker and was found by reading the replies, so a check was added and run 6 rescored from 41 to 40. Code now discards a reply that starts with such notes and asks again. That last change came after run 6 and has unit tests, but no full eval run.
+6. *Run 6, with preference memory.* Three failures: one reply began with the model's private reasoning, one offered North Indian food in Mumbai, which has none, and one ("either has soy or isn't vegetarian") was a fair answer that the checker did not recognise. The first had passed the checker and was found by reading the replies, so a check was added and run 6 rescored from 41 to 40. Code now discards a reply that starts with such notes and asks again.
+7. *After run 6.* Another live check found that "under 300" followed by "make it two" previewed one dish without saying that two broke the limit. Code now explains this and asks whether to raise the limit, and raises it only if the user agrees.
+
+Items 6 and 7 changed the agent after run 6. We did not repeat all 43 cases, to save the free AI quota. We re-ran the 14 cases that these changes could affect: all 14 passed (`recheck-after-run-6.json`).
 
 **Limits of these numbers**
 

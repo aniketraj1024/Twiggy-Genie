@@ -210,4 +210,5 @@ Stage times are fixed when the order is placed: accepted at 10% of prep time, pr
 - **Plain SQL instead of an ORM.** Locks, constraints and transactions are visible in the code. The cost is no migration tool: changing a live table needs a manual `ALTER`.
 - **Opaque random tokens instead of JWTs.** They can be revoked at once by deleting a row. The cost is one database lookup per request.
 - **Order timetable instead of a background job.** Status is worked out from stored times, so a restart loses nothing. The cost is that stages follow a schedule and cannot react to events.
+- **Limits belong to the user.** Genie drops a hard limit that the user never stated, and never raises one itself. If a change breaks the limit, code asks one yes-or-no question and raises it only to the amount named. A limit ends with its order.
 - **Stated budgets must be passed in.** The server enforces a hard limit only when the client sends it; it cannot read a chat held in another assistant.
