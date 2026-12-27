@@ -1,14 +1,8 @@
-import { useEffect, useState } from "react";
-import { api, stream, toUser } from "./api.js";
+import { useState } from "react";
+import { api, toUser } from "./api.js";
+import { isActive, LABELS } from "./Orders.jsx";
 
-const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
-const LABELS = {
-  PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
-  OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled",
-};
-const isActive = (order) => !["DELIVERED", "CANCELLED"].includes(order.status);
-
-export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
+export default function CartPanel({ open, cart, onCart, orders, onViewOrders }) {
   const [error, setError] = useState("");
 
   async function change(request) {
@@ -19,11 +13,12 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
       setError(e.message);
     }
   }
+  const active = orders.filter(isActive);
   const setQuantity = (item, quantity) =>
     change(() => api("POST", "/cart/items", { dish_id: item.dish_id, quantity, mode: "set" }));
 
   return (
-    <aside className={`panel cart ${open ? "open" : ""}`} aria-label="Cart and orders">
+    <aside className={`panel cart ${open ? "open" : ""}`} aria-label="Cart">
       <h2>Your cart</h2>
       {!cart?.items.length ? (
         <>
@@ -58,11 +53,13 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      {orders.length > 0 && (
-        <>
-          <h2>Your orders</h2>
-          {orders.slice(0, 5).map((order) => <OrderCard key={order.order_id} order={order} onOrder={onOrder} />)}
-        </>
+      {active.length > 0 && (
+        <p className="on-the-way" aria-live="polite">
+          {active.length === 1
+            ? `1 order on the way: ${LABELS[active[0].status]}, about ${active[0].minutes_left} min left.`
+            : `${active.length} orders on the way.`}{" "}
+          <button className="link" onClick={onViewOrders}>View</button>
+        </p>
       )}
     </aside>
   );
@@ -73,40 +70,5 @@ function Limit({ cart, change }) {
   if (!cart?.max_total) return null;
   return (
     <p>Limit for this order: ₹{cart.max_total}. <button className="link" onClick={() => change(() => api("PUT", "/cart/budget", { max_total: null }))}>Remove limit</button></p>
-  );
-}
-
-function OrderCard({ order, onOrder }) {
-  const [error, setError] = useState("");
-  const active = isActive(order);
-
-  // While the order is on its way, the server pushes each status change to us.
-  useEffect(() => {
-    if (!active) return undefined;
-    const stop = new AbortController();
-    stream("GET", `/orders/${order.order_id}/events`, undefined, (e) => onOrder(e.order), stop.signal).catch(() => {});
-    return () => stop.abort();
-  }, [order.order_id, active, onOrder]);
-
-  const step = STAGES.indexOf(order.status);
-  return (
-    <article className="order">
-      <p><strong>{order.restaurant_name}</strong><span>₹{order.total}</span></p>
-      <p className="muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
-      {step >= 0 && (
-        <div className="steps" role="img" aria-label={`Step ${step + 1} of 5: ${LABELS[order.status]}`}>
-          {STAGES.map((s, i) => <span key={s} className={i <= step ? "on" : ""} />)}
-        </div>
-      )}
-      <p>
-        <span aria-live="polite">{LABELS[order.status]}{active && ` · about ${order.minutes_left} min left`}</span>
-        {order.can_cancel && (
-          <button className="link" onClick={() => api("POST", `/orders/${order.order_id}/cancel`).then(onOrder, (e) => setError(e.message))}>
-            Cancel
-          </button>
-        )}
-      </p>
-      {error && <p className="error" role="alert">{error}</p>}
-    </article>
   );
 }

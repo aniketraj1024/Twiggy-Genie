@@ -79,16 +79,16 @@ def history(session_id: UUID, user: CurrentUser) -> list[dict]:
 
 @router.get("/orders/{order_id}/events")
 async def order_events(order_id: str, user: CurrentUser) -> StreamingResponse:
-    """Pushes the order each time its status changes, until it is delivered or cancelled."""
+    """Pushes the order each time its status or remaining time changes, until it is delivered or cancelled."""
     first = await asyncio.to_thread(orders.track_order, user["id"], order_id)  # a 404 is raised before streaming starts
 
     async def events():
         order, sent = first, None
         while True:
-            if order.status != sent:
-                sent = order.status
+            if (order.status, order.minutes_left) != sent:
+                sent = (order.status, order.minutes_left)
                 yield {"type": "order", "order": order.model_dump(mode="json")}
-            if sent in ("DELIVERED", "CANCELLED"):
+            if order.status in ("DELIVERED", "CANCELLED"):
                 return
             await asyncio.sleep(3)
             order = await asyncio.to_thread(orders.track_order, user["id"], order_id)

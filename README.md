@@ -18,7 +18,8 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 | M6 | Evals | Done: all 40 intents plus 3 injection cases, run end to end on the live site |
 | G1 | Streaming and tool trace | Done and live |
 | G2 | Preference memory | Done: "order my usual from Chaat Hub", and a "Your usual orders" section with Try again |
-| G3 | Live tracking | Status changes are pushed over SSE to the orders panel beside the chat |
+| G3 | Live tracking | Status and remaining time are pushed over SSE to the cart panel beside the chat, and to the Orders tab |
+| Extra | Orders tab | Active orders apart from the history |
 | Extra | Browse tab | Restaurants in the user's city with filters, full menus and the same cart as Genie |
 | Bonus | Hinglish, voice | Hinglish works live. Voice uses the browser's speech features and is tested only with a simulated microphone |
 
@@ -205,7 +206,7 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
 | 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 and the evals (Claude Code) |
-| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI, the Browse tab and preference memory (Claude Code). "My decisions" is my own text, drafted with Claude Code |
+| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI, the Browse and Orders tabs, and preference memory (Claude Code). "My decisions" is my own text, drafted with Claude Code |
 
 ## More
 
