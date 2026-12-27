@@ -64,7 +64,7 @@ async function openMenu(name) {
 }
 
 test("each filter works, and they combine", () => {
-  const all = { text: "", cuisine: "", rating: 0, price: 4, jain: false, open: false };
+  const all = { text: "", cuisine: "", rating: 0, price: 0, jain: false, open: false };
   const found = (change) => PLACES.filter((p) => matches(p, { ...all, ...change })).map((p) => p.restaurant_id);
   expect(found({})).toEqual(["R1", "R2", "R3"]);
   expect(found({ text: " dragon " })).toEqual(["R1"]);
@@ -72,6 +72,7 @@ test("each filter works, and they combine", () => {
   expect(found({ cuisine: "Desserts" })).toEqual(["R3"]);
   expect(found({ rating: 4 })).toEqual(["R1", "R2"]);
   expect(found({ price: 1 })).toEqual(["R3"]);
+  expect(found({ price: 3 })).toEqual(["R2"]); // exactly this level, not "up to"
   expect(found({ jain: true })).toEqual(["R2"]);
   expect(found({ open: true, price: 2 })).toEqual(["R1"]);
 });

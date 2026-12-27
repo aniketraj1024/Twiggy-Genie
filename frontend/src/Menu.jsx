@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, toUser } from "./api.js";
-import { delivery, priceBand } from "./Browse.jsx";
+import { delivery, priceLevel } from "./Browse.jsx";
 import FoodImage, { PhotoCredits } from "./FoodImage.jsx";
 
 const DIET = { veg: "Veg", egg: "Contains egg", nonveg: "Non-veg" };
@@ -41,7 +41,7 @@ export default function Menu({ restaurantId, cart, onCart, onBack }) {
         <>
           <div>
             <h2>{restaurant.name}</h2>
-            <p className="muted">{restaurant.cuisine} · {priceBand(restaurant.price_band)} · ★ {restaurant.rating} · {delivery(restaurant)}</p>
+            <p className="muted">{restaurant.cuisine} · {priceLevel(restaurant.price_band)} · ★ {restaurant.rating} · {delivery(restaurant)}</p>
           </div>
           {!restaurant.is_open && <p className="warning">This restaurant is closed, so it can't take orders now.</p>}
           <ul className="dishes">
