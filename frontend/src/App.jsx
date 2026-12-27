@@ -59,12 +59,12 @@ export default function App() {
   const active = orders.filter(isActive);
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return (
-    <div className="app">
+    <div className={`app ${cartOpen ? "cart-open" : ""}`}>
       <header>
         <h1>Twiggy <span>Genie</span></h1>
         <nav>
           {page === "chat" && (
-            <button onClick={() => { newSession(); setChatKey((k) => k + 1); }}>New chat</button>
+            <button onClick={() => { newSession(); setChatKey((k) => k + 1); setCartOpen(false); }}>New chat</button>
           )}
           {[["chat", "Genie"], ["browse", "Browse"],
             ["orders", active.length ? `Orders (${active.length})` : "Orders"], ["profile", "Profile"]].map(([id, name]) => (
