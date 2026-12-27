@@ -90,6 +90,25 @@ def is_yes(text: str) -> bool:
 
 _ABOUT_HISTORY = re.compile(r"\busual(ly)?\b(?! budget)|\bmy regular\b|\blast time\b|\b(last|previous) order\b|\bsame as before\b", re.I)
 
+# ---------- Is the user replacing a dish? ----------
+
+_SWAP = re.compile(r"\b(swap|replace|exchange|switch|substitute|badal\w*|jagah|in place of)\b|\bchange\b.*\b(to|for|with|into)\b", re.I)
+_REMOVE = re.compile(r"\b(remove|delete|cancel|drop|hata\w*)\b", re.I)
+_QUANTITY = re.compile(
+    r"\b(two|three|four|five|six|seven|eight|nine|ten|dozen|couple|both|half|double|each)\b"
+    r"|\b(just|only|make it) one\b|\b(one|1) of\b"
+    r"|(?<!₹)(?<!₹ )(?<!under )(?<!below )(?<!within )(?<!rs )\b([1-9]|[1-4]\d|50)\b(?!\s*(min|%|rs|rupee|/))", re.I)
+
+
+def swap_intent(text: str, meta: dict) -> str | None:
+    """ "keep": a dish is being replaced, so its quantity stays. "free": replaced, but the user gave a quantity."""
+    if _ABOUT_HISTORY.search(text) or meta.get("offered_usual"):
+        return None  # a usual order brings its own quantities
+    if _SWAP.search(text) or (re.search(r"\binstead\b", text, re.I) and not _REMOVE.search(text)):
+        return "free" if _QUANTITY.search(text) else "keep"
+    return meta.get("swap") if not _REMOVE.search(text) else None  # still answering our question about a swap
+
+
 # ---------- Conversation storage ----------
 
 
@@ -150,6 +169,11 @@ class Turn:
         self.new: list[dict] = [{"role": "user", "content": text}]  # saved together when the turn ends
         self.unmet: list[str] = []  # what the user named in this message but cannot have
         self.last_search: list[dict] = []  # restaurants from the latest search, to list other matches
+        self.swap: str | None = None  # see swap_intent
+        self.before: dict[str, int] = {}  # dish id -> quantity, when this message arrived
+        self.waiting: list[str] = []  # dishes taken out during a swap, with no replacement yet
+        self.added: list[str] = []  # new dishes put in before the old one was taken out
+        self.swapped = self.swap_failed = False
         self.raised_to = 0  # the higher limit the user has just agreed to
         self.refused = ""  # why the latest cart change in this message failed
         self.limits: dict[str, float] = {}  # the strictest limits searched with during this message
@@ -162,6 +186,7 @@ class Turn:
         pending = meta.get("pending")
         # Asked about a usual order just now: it must be shown before anything goes into the cart
         self.show_first = bool(_ABOUT_HISTORY.search(self.text)) and not meta.get("offered_usual")
+        self.swap = swap_intent(self.text, meta)
         try:
             async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {self.token}"}, timeout=30) as http:
                 async with Client(streamable_http_client(config.MCP_URL, http_client=http)) as self.mcp:
@@ -213,6 +238,10 @@ class Turn:
             # A new chat with an empty cart is a new order: an old "under 300" must not block it
             await asyncio.to_thread(carts.set_budget, self.user["id"], None)
             cart["max_total"] = None
+        self.before = {i["dish_id"]: i["quantity"] for i in cart.get("items", [])}
+        self.limit_before = cart.get("max_total")
+        if not self.before:
+            self.swap = None  # an empty cart has nothing to replace
         past = await asyncio.to_thread(orders.list_orders, self.user["id"], 5)
         cuisines = await asyncio.to_thread(catalog.open_cuisines, self.user["city"])
         self.unmet = await asyncio.to_thread(catalog.unmet_requests, self.user["id"], self.text)
@@ -229,6 +258,7 @@ class Turn:
             try:
                 reply = await llm.complete([system, *_for_model(history + self.new)], tools, self._stream_text)
             except llm.NoModelAvailable:
+                await self._close_swap()
                 await self.say("Sorry, I can't reach my AI model right now. Your cart is safe. Please try again in a minute.",
                                {"failed": True})
                 return
@@ -236,6 +266,12 @@ class Turn:
             self.new.append(reply.message)
             if not reply.message.get("tool_calls"):
                 notes = {}
+                if await self._close_swap():
+                    kept = "I've kept your cart as it was until you pick a replacement."
+                    await self.emit({"type": "message", "text": kept})
+                    reply.message["content"] += "\n\n" + kept
+                if self.swap and self.before and not self.swapped:
+                    notes["swap"] = self.swap  # not done yet: the user's answer belongs to the same swap
                 if self.show_first:
                     notes["offered_usual"] = True  # so the user's next message may add it
                 if over := _OVER_LIMIT.match(self.refused):
@@ -259,8 +295,10 @@ class Turn:
             if data.get("code") == "EXPLAIN_FIRST" and (over := _OVER_LIMIT.match(self.refused)):
                 # Asked by code, as one clear yes-or-no question: the model sometimes asked "keep one, or raise it?"
                 await self.say(f"That would come to **₹{over[1]}**, above your limit of ₹{over[2]}, so I haven't changed your cart. "
-                               f"Shall I raise the limit to ₹{over[1]}?", {"raise_limit_to": int(over[1])})
+                               f"Shall I raise the limit to ₹{over[1]}?",
+                               {"raise_limit_to": int(over[1]), **({"swap": self.swap} if self.swap else {})})
                 return
+        await self._close_swap()
         await self.say("I'm going round in circles, sorry. Could you tell me in other words what you'd like?")
 
     async def _stream_text(self, piece: str) -> None:
@@ -277,6 +315,13 @@ class Turn:
         except ValueError:
             return False, {"code": "INVALID_INPUT", "message": "The arguments were not a valid JSON object."}
         self._drop_invented_limits(args)
+        if self.swap and name == "add_to_cart":
+            return await self._swap_step(args)
+        if self.swap and name == "preview_order" and await self._close_swap():
+            self.refused = "No replacement was added."
+        return await self._checked_call(name, args)
+
+    async def _checked_call(self, name: str, args: dict) -> tuple[bool, dict]:
         if name == "preview_order" and self.refused:
             # Seen live: "make it two" broke the user's limit, and the model previewed one without a word
             return False, {"code": "EXPLAIN_FIRST", "message": (
@@ -301,6 +346,72 @@ class Turn:
         if name == "search_restaurants" and ok:
             self.last_search = data["restaurants"]
         return ok, data
+
+    # ----- Replacing a dish -----
+
+    async def _swap_step(self, args: dict) -> tuple[bool, dict]:
+        """One cart change while the user is replacing a dish.
+
+        Found in the final check: after "make it two", a swap sometimes left one dish. The quantity was only
+        an instruction in the prompt. Now code carries it over, and a refused replacement changes nothing.
+        """
+        if self.swap_failed:
+            return False, {"code": "ASK_FIRST", "message": (
+                f"Not done. The replacement was refused: {self.refused} The cart is as it was before. Tell the user why, "
+                "suggest one alternative, and wait for their answer. Don't add another dish on your own.")}
+        dish = args.get("dish_id")
+        if args.get("quantity") == 0:
+            ok, data = await self._checked_call("add_to_cart", args)
+            if not ok or dish not in self.before:
+                return ok, data
+            if len(self.added) != 1:
+                self.waiting.append(dish)
+                return ok, data
+            # The model put the new dish in first, so correct its quantity now
+            new, self.swapped = self.added.pop(), True
+            if self.swap == "free" or any(i["dish_id"] == new and i["quantity"] == self.before[dish] for i in data["items"]):
+                return ok, data
+            args = {"dish_id": new, "quantity": self.before[dish], "mode": "set"}
+        elif self.swap == "keep" and len(self.waiting) == 1:
+            old = self.waiting[0]
+            already = self.before.get(dish, 0) if dish != old else 0
+            args = {**args, "quantity": already + self.before[old], "mode": "set"}
+
+        ok, data = await self._checked_call("add_to_cart", args)
+        if ok and self.waiting:
+            self.waiting.clear()
+            self.swapped = True
+        elif ok and not self.swapped and dish not in self.before:
+            self.added.append(dish)
+        elif not ok and data["code"] not in ("NOT_FOUND", "INVALID_INPUT", "BAD_QUANTITY", "UNREACHABLE"):  # those are worth another try
+            self.refused = self.refused or data["message"]
+            self.swapped, self.swap_failed = False, True
+            await self._restore_cart()
+        return ok, data
+
+    async def _close_swap(self) -> bool:
+        """True if a dish was taken out but never replaced, and has now been put back."""
+        if not self.waiting:
+            return False
+        await self._restore_cart()
+        return True
+
+    async def _cart_now(self) -> dict[str, int]:
+        _, cart = await self.call("view_cart", {}, quiet=True)
+        return {i["dish_id"]: i["quantity"] for i in cart.get("items", [])}
+
+    async def _restore_cart(self) -> None:
+        """Put the cart back to how it was when this message arrived, through the normal cart tool."""
+        self.waiting.clear()
+        await asyncio.to_thread(carts.set_budget, self.user["id"], self.limit_before)
+        now = await self._cart_now()
+        for dish_id in now.keys() - self.before.keys():
+            await self.call("add_to_cart", {"dish_id": dish_id, "quantity": 0, "mode": "set"})
+        for dish_id, quantity in self.before.items():
+            if now.get(dish_id) != quantity:
+                ok, data = await self.call("add_to_cart", {"dish_id": dish_id, "quantity": quantity, "mode": "set"})
+                if not ok:  # for example, the profile changed since it was added
+                    self.refused += f" The old dish could not be put back: {data['message']}"
 
     def _other_matches(self, preview: dict) -> str:
         """Up to three more dishes that fit the same request, straight from the search result."""

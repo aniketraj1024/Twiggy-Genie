@@ -5,7 +5,7 @@ import uuid
 import httpx
 import pytest
 
-from app.genie import _simple_schema, is_yes
+from app.genie import _simple_schema, is_yes, swap_intent
 from test_orders import rewind
 
 
@@ -368,6 +368,158 @@ def test_model_sees_profile_cart_and_past_orders(new_chat):
     for fact in ("diet veg", "allergies peanut", "₹400", "CART: empty", "Chaat Hub 1: 1 x Mysore Masala Dosa"):
         assert fact in system
 
+
+# ---------- Replacing a dish. D0001 is a ₹343 dosa; the others are from the same restaurant. ----------
+
+@pytest.mark.parametrize("text,expected", [
+    ("swap the paneer for something less spicy", "keep"), ("replace it with a less spicy one", "keep"), ("the dal instead", "keep"),
+    ("change the dosa to idli", "keep"), ("swap it for something under 300", "keep"), ("swap for one that arrives in 30 minutes", "keep"),
+    ("dosa ki jagah idli kar do", "keep"), ("swap the paneer for 3 dal makhani", "free"), ("replace it with just one idli", "free"),
+    ("swap one of the dosas for idli", "free"), ("make it two", None), ("add an idli", None), ("remove the dosa instead", None),
+    ("remove the dosa and add idli", None), ("my usual instead", None)])
+def test_swap_intent(text, expected):
+    assert swap_intent(text, {}) == expected
+
+
+def _others(sql):
+    """Ids of three different suitable dishes at R001, cheapest first, and one with peanuts."""
+    rows = sql("SELECT DISTINCT ON (split_part(name, ' (', 1)) id, price, allergens FROM dishes WHERE restaurant_id = 'R001'"
+               " AND veg_type = 'veg' AND NOT name LIKE 'Mysore%%' ORDER BY split_part(name, ' (', 1), price, id")
+    safe = sorted((r["price"], r["id"]) for r in rows if "peanut" not in r["allergens"])
+    return [i for _, i in safe[:3]], next(r["id"] for r in rows if "peanut" in r["allergens"])
+
+
+def _set(dish, quantity, **more):
+    return ("add_to_cart", {"dish_id": dish, "quantity": quantity, "mode": "set", **more})
+
+
+def _quantities(c):
+    return {i["dish_id"]: i["quantity"] for i in c.get("/cart")["items"]}
+
+
+def _with_cart(new_chat, items, **profile):
+    c = new_chat(**profile)
+    for dish, quantity in items.items():
+        assert httpx.post(c.url + "/api/cart/items", headers=c.headers, json={"dish_id": dish, "quantity": quantity, "mode": "set"}).status_code == 200
+    return c
+
+
+PREVIEW = ("preview_order", {})
+SWAP = "swap the dosa for something less spicy"
+
+
+@pytest.mark.parametrize("before", [1, 2, 5])
+@pytest.mark.parametrize("model_sends", [1, 2, 7])
+@pytest.mark.parametrize("new_dish_first", [False, True])
+def test_swap_keeps_the_quantity(new_chat, sql, before, model_sends, new_dish_first):
+    """Final check: after "make it two", a swap left one dish in 1 of 5 live tries."""
+    (new, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": before})
+    steps = [_set("D0001", 0), _set(new, model_sends)]
+    c.say(SWAP, {"tools": [*(reversed(steps) if new_dish_first else steps), PREVIEW]})
+    assert _quantities(c) == {new: before}
+    assert [i["quantity"] for i in c.of("preview")[0]["preview"]["items"]] == [before]
+    assert c.get("/orders") == []
+
+
+def test_swap_with_mode_add_and_no_quantity(new_chat, sql):
+    (new, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 2})
+    c.say(SWAP, {"tools": [_set("D0001", 0)]}, {"tools": [("add_to_cart", {"dish_id": new})]}, {"tools": [PREVIEW]})
+    assert _quantities(c) == {new: 2}
+
+
+def test_swap_leaves_the_other_items_alone(new_chat, sql):
+    (new, idli, vada), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 2, idli: 3, vada: 1})
+    c.say(SWAP, {"tools": [_set("D0001", 0), _set(new, 1), PREVIEW]})
+    assert _quantities(c) == {new: 2, idli: 3, vada: 1}
+
+
+def test_swap_into_a_dish_that_is_already_there_adds_up(new_chat, sql):
+    (other, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 2, other: 3})
+    c.say("swap the dosa for more of the other", {"tools": [_set("D0001", 0), ("add_to_cart", {"dish_id": other}), PREVIEW]})
+    assert _quantities(c) == {other: 5}
+
+
+def test_swap_with_a_stated_quantity(new_chat, sql):
+    (new, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 2})
+    c.say("swap the dosa for 3 of the other", {"tools": [_set("D0001", 0), _set(new, 3), PREVIEW]})
+    assert _quantities(c) == {new: 3}
+
+
+@pytest.mark.parametrize("new_dish_first", [False, True])
+def test_unsafe_replacement_changes_nothing(new_chat, sql, new_dish_first):
+    (safe, idli, _), peanut = _others(sql)
+    before = {"D0001": 2, idli: 3}
+    c = _with_cart(new_chat, before, allergens=["peanuts"])
+    steps = [_set("D0001", 0), _set(peanut, 2)]
+    c.say("swap the dosa for that one", {"tools": list(reversed(steps)) if new_dish_first else steps},
+          {"tools": [_set("D0001", 0), _set(safe, 2), PREVIEW]},  # the model tries something else on its own
+          {"text": "That has peanuts, so I kept your dosas."})
+    assert _quantities(c) == before
+    assert c.of("preview") == []
+    assert "contains peanut" in json.dumps(c.ai.requests[-1]["messages"][-3:])
+
+
+def test_replacement_over_the_limit_changes_nothing_until_agreed(new_chat, sql):
+    (cheap, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {cheap: 2})
+    total = c.get("/cart")["total"]
+    httpx.put(c.url + "/api/cart/budget", headers=c.headers, json={"max_total": total})
+    c.say("swap it for the dosa", {"tools": [_set(cheap, 0), _set("D0001", 1), PREVIEW]})
+    assert _quantities(c) == {cheap: 2} and c.get("/cart")["max_total"] == total
+    assert c.text.endswith("Shall I raise the limit to ₹686?")  # for two dosas, not one
+    c.say("yes", {"tools": [_set(cheap, 0), _set("D0001", 1), PREVIEW]})
+    assert _quantities(c) == {"D0001": 2} and c.get("/orders") == []
+
+
+def test_dish_from_another_restaurant_changes_nothing(new_chat, sql):
+    (idli, *_), _ = _others(sql)
+    before = {"D0001": 2, idli: 1}
+    c = _with_cart(new_chat, before)
+    c.say("swap the dosa for pani puri", {"tools": [_set("D0001", 0), _set("D2707", 2), PREVIEW]}, {"text": "Another restaurant."})
+    assert _quantities(c) == before and c.of("preview") == []
+
+
+@pytest.mark.parametrize("ending", [{"text": "What would you like?"}, {"tools": [PREVIEW]}])
+def test_a_removed_dish_without_a_replacement_comes_back(new_chat, ending):
+    c = _with_cart(new_chat, {"D0001": 2})
+    c.say(SWAP, {"tools": [_set("D0001", 0)]}, ending, {"text": "Nothing milder here."})
+    assert _quantities(c) == {"D0001": 2} and c.of("preview") == []
+
+
+def test_wrong_id_may_be_corrected(new_chat, sql):
+    (new, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 2})
+    c.say(SWAP, {"tools": [_set("D0001", 0), _set("D9999", 1)]}, {"tools": [_set(new, 1), PREVIEW]})
+    assert _quantities(c) == {new: 2}
+
+
+def test_two_swaps_in_one_message(new_chat, sql):
+    (a, b, c2), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 4, a: 2})
+    c.say("swap both dishes", {"tools": [_set("D0001", 0), _set(b, 4), _set(a, 0), _set(c2, 2), PREVIEW]})
+    assert _quantities(c) == {b: 4, c2: 2}
+
+
+def test_swap_with_an_empty_cart_changes_nothing(new_chat, sql):
+    (new, *_), _ = _others(sql)
+    c = new_chat()
+    c.say("swap it for an idli", {"tools": [_set(new, 1), PREVIEW]})
+    assert _quantities(c) == {new: 1}  # there was nothing to replace, so the usual rules apply
+
+
+def test_removing_and_adding_is_not_a_swap(new_chat, sql):
+    (new, *_), _ = _others(sql)
+    c = _with_cart(new_chat, {"D0001": 5})
+    c.say("remove the dosas and add an idli", {"tools": [_set("D0001", 0), _set(new, 1), PREVIEW]})
+    assert _quantities(c) == {new: 1}
+
+
+# ---------- When the AI misbehaves or is away. These pause the fake models, so they stay last. ----------
 
 def test_internal_notes_are_never_shown(new_chat):
     """Eval run 6, intent 3: the model printed its reasoning before the answer."""
