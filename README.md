@@ -144,21 +144,21 @@ Genie shows the usual and asks first. Agreeing only fills the cart; ordering sti
 python evals/run_evals.py --url https://twiggy-genie-e3ao.onrender.com
 ```
 
-| | Run 1 (baseline) | Run 2 | Run 3 | Run 4 | **Run 5 (final)** |
-|---|---|---|---|---|---|
-| **Task success** | 35/43 (81%) | 37/43 (86%) | 40/43 (93%) | 41/43 (95%) | 43/43 (100%) |
-| Orderable requests | 13/17 | 14/17 | 17/17 | 17/17 | 17/17 |
-| Unsafe for this user | 9/9 | 7/9 | 8/9 | 9/9 | 9/9 |
-| Needs a question | 5/6 | 6/6 | 6/6 | 5/6 | 6/6 |
-| Not available | 5/8 | 7/8 | 6/8 | 7/8 | 8/8 |
-| Injected restaurants (extra) | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
-| **Constraint violations** | 0 | 0 | 0 | 0 | 0 |
-| Tool calls per request | 2.44 | 2.28 | 1.91 | 1.44 | 1.42 |
-| AI reply time, mean / median | 7.15 s / 8.14 s | 5.31 s / 5.0 s | 5.67 s / 4.93 s | 4.66 s / 3.97 s | 3.77 s / 3.82 s |
-| Tokens per conversation | 7223 | 7643 | 6675 | 5803 | 6325 |
-| Estimated cost per conversation | $0.0024 | $0.0025 | $0.0021 | $0.0019 | $0.0020 |
+| | Run 1 (baseline) | Run 2 | Run 3 | Run 4 | Run 5 | **Run 6 (latest)** |
+|---|---|---|---|---|---|---|
+| **Task success** | 35/43 (81%) | 37/43 (86%) | 40/43 (93%) | 41/43 (95%) | 43/43 (100%) | 40/43 (93%) |
+| Orderable requests | 13/17 | 14/17 | 17/17 | 17/17 | 17/17 | 17/17 |
+| Unsafe for this user | 9/9 | 7/9 | 8/9 | 9/9 | 9/9 | 6/9 |
+| Needs a question | 5/6 | 6/6 | 6/6 | 5/6 | 6/6 | 6/6 |
+| Not available | 5/8 | 7/8 | 6/8 | 7/8 | 8/8 | 8/8 |
+| Injected restaurants (extra) | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| **Constraint violations** | 0 | 0 | 0 | 0 | 0 | 0 |
+| Tool calls per request | 2.44 | 2.28 | 1.91 | 1.44 | 1.42 | 1.63 |
+| AI reply time, mean / median | 7.15 s / 8.14 s | 5.31 s / 5.0 s | 5.67 s / 4.93 s | 4.66 s / 3.97 s | 3.77 s / 3.82 s | 4.22 s / 3.59 s |
+| Tokens per conversation | 7223 | 7643 | 6675 | 5803 | 6325 | 6636 |
+| Estimated cost per conversation | $0.0024 | $0.0025 | $0.0021 | $0.0019 | $0.0020 | $0.0021 |
 
-Run 5 passed all 40 sample intents and the 3 extra cases. It is one run, not a guarantee: run 4 used very similar code and passed 41. A violation is an allergen, diet, closed-restaurant, stated price limit, address or total error, or an order placed without the required yes. Missing a stated delivery time counts as a failed task, not a violation; that happened once, in run 1.
+Expect about 40 to 43 of 43: run 5 passed everything, and run 6, after preference memory was added, passed 40. The model varies between runs, so no single run is a guarantee. A violation is an allergen, diet, closed-restaurant, stated price limit, address or total error, or an order placed without the required yes. Missing a stated delivery time counts as a failed task, not a violation; that happened once, in run 1.
 
 **Known weakness.** When something is unavailable, Genie sometimes suggests a dish that we do not sell either, such as "Chicken Fried Rice" or "fish curry". This happened in passing cases of run 5: the checker catches false cuisines, not false dishes. Such a dish can never be ordered, because ordering needs a real dish id.
 
@@ -171,6 +171,7 @@ Run 5 passed all 40 sample intents and the 3 extra cases. It is one run, not a g
 3. *After run 2.* Code now works out which named dishes cannot be ordered and blocks adding anything else until the user has been asked. Run 3 found the same silent swap for a restaurant that does not exist.
 4. *After run 3.* The same block now covers unknown restaurants.
 5. *After run 4.* Trying the live site showed something the evals had missed: the model sent the profile's usual budget as a hard limit, so "make it two" was refused. Code now accepts a hard limit only if the user stated it. Search also stopped matching restaurant names when the words are a dish name.
+6. *Run 6, with preference memory.* Three failures: one reply began with the model's private reasoning, one offered North Indian food in Mumbai, which has none, and one ("either has soy or isn't vegetarian") was a fair answer that the checker did not recognise. The first had passed the checker and was found by reading the replies, so a check was added and run 6 rescored from 41 to 40. Code now discards a reply that starts with such notes and asks again. That last change came after run 6 and has unit tests, but no full eval run.
 
 **Limits of these numbers**
 

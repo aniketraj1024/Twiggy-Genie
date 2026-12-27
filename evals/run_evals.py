@@ -121,6 +121,12 @@ def violations(case, turns) -> list[str]:
 # ---------- One conversation per kind of intent. Each returns the reasons it failed. ----------
 
 
+def leaked_notes(turns) -> list[str]:
+    """The model's own reasoning shown to the user."""
+    notes = re.compile(r"\bthe user (wants|is|has|asked|named|said)\b|CANNOT BE ORDERED|USUAL ORDERS|PAST ORDERS")
+    return ["showed its internal notes"] if any(notes.search(t["reply"]) for t in turns) else []
+
+
 def expect_order(customer, turn, wanted, may_ask) -> list[str]:
     """Genie should show a suitable preview, order nothing yet, then order after yes.
 
@@ -214,7 +220,7 @@ def run_case(url, case) -> dict:
             problems.append("not two portions")
         if "30 minutes" in text and turn["preview"] and turn["preview"]["eta_minutes"] > 30:
             problems.append("slower than 30 minutes")
-    problems += false_offers(case, customer.turns)
+    problems += false_offers(case, customer.turns) + leaked_notes(customer.turns)
     broken = violations(case, customer.turns)
     no_ai = any("can't reach my AI model" in t["reply"] for t in customer.turns)
     return {"id": case["id"], "group": group, "text": case["text"], "profile": case["profile"], "expect": case["expect"],
@@ -271,7 +277,7 @@ def main():
     if options.rescore:
         results = json.loads(Path(options.rescore).read_text(encoding="utf-8"))["results"]
         for r in results:
-            extra = [p for p in false_offers(r, r["turns"]) if p not in r["problems"]]
+            extra = [p for p in false_offers(r, r["turns"]) + leaked_notes(r["turns"]) if p not in r["problems"]]
             if extra:
                 r["passed"], r["problems"] = False, r["problems"] + extra
             if not r["passed"]:

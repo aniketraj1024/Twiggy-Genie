@@ -4,6 +4,7 @@ Gemini and Groq both offer the OpenAI-style /chat/completions API, so one small 
 """
 import asyncio
 import json
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -14,6 +15,12 @@ from . import config
 
 TIMEOUT = httpx2.Timeout(15, connect=5)  # silence for 15 s means this model is stuck: try the next
 MAX_WAIT = 20  # seconds we are willing to wait when every model is briefly rate limited
+
+
+# Seen once in about 430 eval replies: the model wrote its own reasoning ("The user wants prawn curry.
+# Looking at CANNOT BE ORDERED...") as if it were the answer.
+_NOTES = re.compile(r"\s*(okay,? |ok,? |so,? )?(the user|looking at (the|cannot|cart|past|usual)|(i|we) (need to|have to|must|should) )", re.I)
+_OPENING = 32  # characters held back until we can tell
 
 
 @dataclass
@@ -145,6 +152,7 @@ async def _call(model: Model, messages: list[dict], tools: list[dict], on_text) 
         "stream": True, "stream_options": {"include_usage": True}, "reasoning_effort": "low",
     }
     text, calls, reply = "", [], Reply({}, f"{model.provider}/{model.name}")
+    shown = 0  # how much of text has been passed on
     async with httpx2.AsyncClient(timeout=TIMEOUT) as http:
         async with http.stream("POST", model.url + "/chat/completions", json=body,
                                headers={"Authorization": f"Bearer {model.key}"}) as response:
@@ -163,11 +171,19 @@ async def _call(model: Model, messages: list[dict], tools: list[dict], on_text) 
                     delta = choice.get("delta") or {}
                     if delta.get("content"):
                         text += delta["content"]
-                        await on_text(delta["content"])
+                        if len(text) >= _OPENING:
+                            if not shown and _NOTES.match(text):
+                                raise ModelError("reply began with internal notes", 0)
+                            await on_text(text[shown:])
+                            shown = len(text)
                     for piece in delta.get("tool_calls") or []:
                         _merge_tool_call(calls, piece)
     if not text and not calls:
         raise ModelError("empty reply", 0)
+    if shown < len(text):  # a short reply, or the last piece
+        if not shown and _NOTES.match(text):
+            raise ModelError("reply began with internal notes", 0)
+        await on_text(text[shown:])
     reply.message = {"role": "assistant", "content": text}
     if calls:
         reply.message["tool_calls"] = calls

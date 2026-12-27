@@ -73,7 +73,7 @@ def test_order_conversation(new_chat):
     c.say("a spicy dosa please", {"tools": [("search_restaurants", {"query": "dosa", "min_spice": 3})]}, ADD_AND_PREVIEW)
     assert [e["tool"] for e in c.of("tool_start")] == ["search_restaurants", "add_to_cart", "preview_order"]
     assert all(e["ok"] and e["summary"] for e in c.of("tool_end"))
-    assert [e["text"] for e in c.of("text")] == ["Good ", "choice!"]  # streamed in pieces
+    assert "".join(e["text"] for e in c.of("text")) == "Good choice!"
     assert c.of("cart")[-1]["cart"]["total"] == c.of("preview")[0]["preview"]["total"] == 343
     assert "₹343" in c.text and "Reply **yes**" in c.text
     assert c.get("/orders") == []  # nothing ordered yet
@@ -332,6 +332,18 @@ def test_model_sees_profile_cart_and_past_orders(new_chat):
     assert "Seafood" not in system and "Cuisines in Bengaluru right now: Chinese, Desserts, North Indian, South Indian, Street Food" in system
     for fact in ("diet veg", "allergies peanut", "₹400", "CART: empty", "Chaat Hub 1: 1 x Mysore Masala Dosa"):
         assert fact in system
+
+
+def test_internal_notes_are_never_shown(new_chat):
+    """Eval run 6, intent 3: the model printed its reasoning before the answer."""
+    c = new_chat()
+    c.say("prawn curry", {"text": "The user |wants prawn |curry. Looking at |CANNOT BE ORDERED"}, {"text": "Prawn curry |is not safe |for you, because of your allergy."})
+    assert c.text == "Prawn curry is not safe for you, because of your allergy."
+    assert len(c.ai.requests) == 2
+    c.say("tell me more", {"text": "A long reply that is well over |the held-back opening |still arrives |in pieces."})
+    assert len(c.of("text")) > 1  # streaming still works
+    c.say("hi", {"text": "Hello!"})
+    assert c.text == "Hello!"  # short replies still arrive
 
 
 def test_falls_back_to_the_next_model(new_chat, server):

@@ -45,3 +45,11 @@ def test_groq_gets_nullable_optional_fields_and_gemini_does_not():
                     "mode": {"type": ["string", "null"], "enum": ["add", "set", None]}}
     assert llm._tools_for(tools, "gemini") is tools
     assert tools[0]["function"]["parameters"]["properties"]["limit"] == {"type": "integer"}  # the original is untouched
+
+
+@pytest.mark.parametrize("text,notes", [
+    ("The user wants prawn curry. Looking at CANNOT BE ORDERED", True), ("Okay, the user is asking for dosa", True),
+    ("I need to say that it is unsafe", True), ("Looking at the cart, there is nothing", True),
+    ("Your usual is 2 dosas", False), ("I found a spicy dosa", False), ("I'm sorry, that has egg", False), ("Look at this!", False), ("We have Jain and gluten-free options", False)])
+def test_internal_notes_are_recognised(text, notes):
+    assert bool(llm._NOTES.match(text)) is notes
