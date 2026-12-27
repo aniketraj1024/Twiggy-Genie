@@ -206,6 +206,15 @@ def test_usual_order_is_shown_agreed_previewed_and_confirmed(new_chat, sql):
     assert len(c.get("/orders")) == before + 1
 
 
+def test_usual_question_does_not_preview_another_cart(new_chat, sql):
+    """With other dishes in the cart, a preview here would have offered those instead of the usual."""
+    c = new_chat()
+    _order_before(c, sql)
+    httpx.post(c.url + "/api/cart/items", headers=c.headers, json={"dish_id": "D0001", "quantity": 5})
+    c.say("order my usual", {"tools": [("preview_order", {})]}, {"text": "2 dosas, ₹686. Add them?"})
+    assert c.of("preview") == [] and c.text.startswith("2 dosas")
+
+
 def test_usual_order_facts(new_chat, sql):
     c = new_chat()
     c.say("what is my usual?", {"text": "You have no delivered orders yet."})

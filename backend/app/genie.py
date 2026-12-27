@@ -263,9 +263,9 @@ class Turn:
         self._drop_invented_limits(args)
         if name == "search_restaurants":
             self._keep_limits(args)
-        if name == "add_to_cart" and args.get("quantity") != 0 and self.show_first:
+        if self.show_first and (name == "preview_order" or name == "add_to_cart" and args.get("quantity") != 0):
             return False, {"code": "ASK_FIRST", "message": (
-                "Not added. First tell the user what they ordered before, today's total and time, and ask whether to add it.")}
+                "Not done. First tell the user what they ordered before, today's total and time, and ask whether to add it.")}
         if name == "add_to_cart" and args.get("quantity") != 0 and self.unmet:
             # Found by our evals: asked for chicken biryani, the model previewed butter chicken without a word
             return False, {"code": "ASK_FIRST", "message": (
