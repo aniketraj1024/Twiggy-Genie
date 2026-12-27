@@ -404,7 +404,8 @@ class Turn:
     async def _restore_cart(self) -> None:
         """Put the cart back to how it was when this message arrived, through the normal cart tool."""
         self.waiting.clear()
-        await asyncio.to_thread(carts.set_budget, self.user["id"], self.limit_before)
+        # The cart may already have been above its limit, so the limit comes back last
+        await asyncio.to_thread(carts.set_budget, self.user["id"], None)
         now = await self._cart_now()
         for dish_id in now.keys() - self.before.keys():
             await self.call("add_to_cart", {"dish_id": dish_id, "quantity": 0, "mode": "set"})
@@ -412,7 +413,10 @@ class Turn:
             if now.get(dish_id) != quantity:
                 ok, data = await self.call("add_to_cart", {"dish_id": dish_id, "quantity": quantity, "mode": "set"})
                 if not ok:  # for example, the profile changed since it was added
-                    self.refused += f" The old dish could not be put back: {data['message']}"
+                    self.refused = f"The old dish could not be put back: {data['message']} {self.refused}"
+        if self.limit_before:
+            await asyncio.to_thread(carts.set_budget, self.user["id"], self.limit_before)
+        await self._cart_now()  # shows the final cart, with its limit, in the panel
 
     def _other_matches(self, preview: dict) -> str:
         """Up to three more dishes that fit the same request, straight from the search result."""

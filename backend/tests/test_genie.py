@@ -477,6 +477,18 @@ def test_replacement_over_the_limit_changes_nothing_until_agreed(new_chat, sql):
     assert _quantities(c) == {"D0001": 2} and c.get("/orders") == []
 
 
+def test_a_cart_already_above_its_limit_is_put_back_too(new_chat, sql):
+    """Found live while checking this fix: the old dish was refused as well, which emptied the cart."""
+    (other, idli, _), _ = _others(sql)
+    before = {"D0001": 2, idli: 1}
+    c = _with_cart(new_chat, before)
+    httpx.put(c.url + "/api/cart/budget", headers=c.headers, json={"max_total": 300})
+    c.say(SWAP, {"tools": [_set("D0001", 0), _set(other, 2), PREVIEW]})
+    assert _quantities(c) == before and c.get("/cart")["max_total"] == 300
+    assert "I haven't changed your cart" in c.text
+    assert {i["dish_id"]: i["quantity"] for i in c.of("cart")[-1]["cart"]["items"]} == before
+
+
 def test_dish_from_another_restaurant_changes_nothing(new_chat, sql):
     (idli, *_), _ = _others(sql)
     before = {"D0001": 2, idli: 1}
