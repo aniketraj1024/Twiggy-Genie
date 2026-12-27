@@ -202,6 +202,10 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 
 - **If we cannot verify an allergen, we don't allow the order.** Just because a dish doesn't mention an allergen doesn't mean it is free from it. For example, Fish Fry has no allergens listed in our dataset, so we cannot confidently say it is safe for someone with a fish allergy.
 
+- **Browse shows real prices instead of a price level.** When I tested the app as a new user, restaurants marked ₹, ₹₹ and ₹₹₹ confused me. The dataset's price level is not a reliable guide either: in Bengaluru, a typical level 3 restaurant is cheaper than a level 2 one. So each card shows the typical dish price, which is the median of that restaurant's dishes, and the price filter uses the same number.
+
+- **Too many wrong passwords pause the login.** After 10 wrong passwords for one email, login pauses for up to five minutes. I decided to include this because it makes guessing a password very slow, while someone who simply forgot theirs can soon try again.
+
 ## Pictures
 
 The dataset has no images, so the web app adds one per base dish (`frontend/src/photos.json`), shared by its sizes such as "(Large)".
