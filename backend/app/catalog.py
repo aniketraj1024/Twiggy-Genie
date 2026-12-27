@@ -8,13 +8,13 @@ import re
 from . import rules
 from .db import tx
 from .errors import not_found
-from .schemas import Dish, Menu, ProfileInfo, Restaurant, RestaurantMatch, SearchResult
+from .schemas import BrowseDish, BrowseMenu, BrowseRestaurant, Dish, Menu, ProfileInfo, Restaurant, RestaurantMatch, SearchResult
 
 # Explicit columns: r.description is never selected.
 DISH_ROWS = """
     SELECT d.id AS dish_id, d.name, d.price, d.veg_type, d.jain_friendly, d.spice_level, d.allergens,
            d.rating, d.prep_minutes, r.id AS restaurant_id, r.name AS restaurant_name, r.city, r.cuisine,
-           r.rating AS restaurant_rating, r.is_open, r.open_hours, r.lat, r.lng
+           r.rating AS restaurant_rating, r.price_band, r.is_open, r.open_hours, r.lat, r.lng
     FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
 """
 
@@ -190,3 +190,43 @@ def get_menu(
         hidden_by_profile=len(matched) - len(safe),
         note=_note(user, len(safe), len(matched) - len(safe), "No dish here matches these filters."),
     )
+
+
+# ---------- Browse tab: everything in the user's own city, with nothing hidden ----------
+
+
+def _browse_card(rows: list[dict], user: dict) -> BrowseRestaurant:
+    """rows: every dish of one restaurant."""
+    suitable = [r for r in rows if _is_safe(r, user, None, [])]
+    first = rows[0]
+    return BrowseRestaurant(
+        **restaurant_of(first), price_band=first["price_band"], dishes_for_you=len(suitable),
+        has_jain=any(rules.diet_allows("jain", r["veg_type"], r["jain_friendly"]) for r in rows),
+        eta_minutes=min((r["eta_minutes"] for r in suitable), default=None) if first["is_open"] else None)
+
+
+def browse_restaurants(user_id) -> list[BrowseRestaurant]:
+    """Open restaurants first, best rated first."""
+    with tx() as conn:
+        user = load_user(conn, user_id)
+        rows = conn.execute(DISH_ROWS + " WHERE r.city = %s ORDER BY d.id", (user["city"],)).fetchall()
+    menus: dict[str, list[dict]] = {}
+    for row in rows:
+        add_distance(row, user)
+        menus.setdefault(row["restaurant_id"], []).append(row)
+    return sorted((_browse_card(menu, user) for menu in menus.values()), key=lambda r: (not r.is_open, -r.rating, r.name))
+
+
+def browse_menu(user_id, restaurant_id: str) -> BrowseMenu:
+    """The complete menu. Dishes the user cannot have are included, with the reason."""
+    with tx() as conn:
+        user = load_user(conn, user_id)
+        rows = conn.execute(DISH_ROWS + " WHERE r.id = %s AND r.city = %s ORDER BY d.name, d.price, d.id",
+                            (restaurant_id, user["city"])).fetchall()
+    if not rows:  # a restaurant in another city looks the same as one that does not exist
+        raise not_found(f"Restaurant {restaurant_id} in {user['city']}")
+    for row in rows:
+        add_distance(row, user)
+    return BrowseMenu(restaurant=_browse_card(rows, user), dishes=[
+        BrowseDish(**row, blocked_reason="; ".join(rules.dish_problems(row, user["diet"], user["allergens"])) or None)
+        for row in rows])

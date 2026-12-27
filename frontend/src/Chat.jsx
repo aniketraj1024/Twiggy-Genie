@@ -14,7 +14,7 @@ const TOOL_NAMES = {
   track_order: "Tracking the order", cancel_order: "Cancelling the order",
 };
 
-export default function Chat({ profile, onCart, onOrder }) {
+export default function Chat({ hidden, profile, onCart, onOrder }) {
   // Each message: { role, text, tools: [{ tool, args, ok, summary }], pending }
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
@@ -28,7 +28,7 @@ export default function Chat({ profile, onCart, onOrder }) {
     api("GET", `/chat/${sessionId()}`).then(setMessages, () => {});
     return stopSpeaking;
   }, []);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages, busy]); // busy too: the confirm buttons appear when it ends
+  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages, busy, hidden]); // busy too: the confirm buttons appear when it ends
 
   // Change only the reply that is being written
   const updateLast = (change) => setMessages((all) => [...all.slice(0, -1), change(all.at(-1))]);
@@ -84,7 +84,7 @@ export default function Chat({ profile, onCart, onOrder }) {
 
   const last = messages.at(-1);
   return (
-    <main className="panel chat">
+    <main className="panel chat" hidden={hidden}>
       <div className="messages" aria-live="polite">
         {messages.length === 0 && (
           <div className="welcome">

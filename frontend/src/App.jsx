@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, getToken, newSession, signIn, signOut } from "./api.js";
 import Auth from "./Auth.jsx";
+import Browse from "./Browse.jsx";
 import CartPanel from "./CartPanel.jsx";
 import Chat from "./Chat.jsx";
 import ProfileForm from "./ProfileForm.jsx";
@@ -61,8 +62,9 @@ export default function App() {
           {page === "chat" && (
             <button onClick={() => { newSession(); setChatKey((k) => k + 1); }}>New chat</button>
           )}
-          {page !== "chat" && <button onClick={() => setPage("chat")}>Back to chat</button>}
-          {page !== "profile" && <button onClick={() => setPage("profile")}>Profile</button>}
+          {[["chat", "Genie"], ["browse", "Browse"], ["profile", "Profile"]].map(([id, name]) => (
+            <button key={id} aria-current={page === id ? "page" : undefined} onClick={() => { setPage(id); setCartOpen(false); }}>{name}</button>
+          ))}
           <button onClick={() => { api("POST", "/auth/logout").catch(() => {}); leave(); }}>Log out</button>
           <button className="cart-toggle" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}>
             Cart ({count})
@@ -70,7 +72,9 @@ export default function App() {
         </nav>
       </header>
       <div className="columns">
-        {page === "chat" && <Chat key={chatKey} profile={profile} onCart={setCart} onOrder={updateOrder} />}
+        {/* The chat stays in place while hidden, so switching tabs doesn't interrupt a reply */}
+        <Chat key={chatKey} hidden={page !== "chat"} profile={profile} onCart={setCart} onOrder={updateOrder} />
+        {page === "browse" && <Browse profile={profile} cart={cart} onCart={setCart} />}
         {page === "profile" && (
           <main className="panel page">
             <h2>Your profile</h2>

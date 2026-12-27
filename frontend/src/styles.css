@@ -13,6 +13,7 @@
   font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--ground); color: var(--ink); }
 h1, h2, p, ul, ol { margin: 0; }
 h1 { font-size: 1.35rem; letter-spacing: -0.02em; }
@@ -55,9 +56,24 @@ legend { font-weight: 600; font-size: 0.9rem; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
 nav { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 nav button { padding: 0.35rem 0.7rem; font-size: 0.9rem; }
+nav [aria-current] { background: var(--leaf); color: var(--on-leaf); border-color: var(--leaf); }
 .cart-toggle { display: none; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 0.8rem; min-height: 0; }
 .page { padding: 1.5rem; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; }
+
+/* Browse */
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.7rem; align-items: end; }
+.filters label:first-child { grid-column: span 2; }
+.page > .link { justify-self: start; }
+.cards, .dishes { list-style: none; padding: 0; display: grid; gap: 0.7rem; }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.card { width: 100%; height: 100%; display: grid; gap: 0.25rem; align-content: start; text-align: left; background: var(--raised); padding: 0.8rem; }
+.card strong { font-size: 1.05rem; }
+.card.closed { opacity: 0.65; }
+.dishes li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.7rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 0.7rem; }
+.dishes .muted { font-size: 0.85rem; }
+.dishes .blocked > .dot, .dishes .blocked strong, .dishes .blocked .muted { opacity: 0.55; }
+.reason { font-size: 0.85rem; }
 
 .chat { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); min-height: 0; }
 .messages { overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.9rem; }

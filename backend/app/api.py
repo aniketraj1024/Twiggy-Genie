@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from . import carts, catalog, orders
-from .schemas import Cart, Menu, Order, OrderPreview, SearchResult
+from .schemas import BrowseMenu, BrowseRestaurant, Cart, Menu, Order, OrderPreview, SearchResult
 from .users import Budget, CurrentUser, Diet
 
 router = APIRouter(prefix="/api")
@@ -37,6 +37,17 @@ def menu(
 ) -> Menu:
     return catalog.get_menu(user["id"], restaurant_id, query=query, max_price=max_price,
                             min_spice=min_spice, max_spice=max_spice)
+
+
+@router.get("/browse/restaurants")
+def browse(user: CurrentUser) -> list[BrowseRestaurant]:
+    """Every restaurant in the user's own city, open or closed."""
+    return catalog.browse_restaurants(user["id"])
+
+
+@router.get("/browse/restaurants/{restaurant_id}")
+def browse_menu(restaurant_id: str, user: CurrentUser) -> BrowseMenu:
+    return catalog.browse_menu(user["id"], restaurant_id)
 
 
 class AddItem(BaseModel):

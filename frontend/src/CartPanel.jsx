@@ -26,7 +26,7 @@ export default function CartPanel({ open, cart, onCart, orders, onOrder }) {
     <aside className={`panel cart ${open ? "open" : ""}`} aria-label="Cart and orders">
       <h2>Your cart</h2>
       {!cart?.items.length ? (
-        <p className="muted">Nothing here yet. Tell Genie what you'd like.</p>
+        <p className="muted">Nothing here yet. Tell Genie what you'd like, or browse restaurants.</p>
       ) : (
         <>
           <p className="muted">{cart.restaurant_name}</p>

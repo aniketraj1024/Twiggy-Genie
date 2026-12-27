@@ -150,6 +150,15 @@ An AI can set any boolean argument, so a flag proves nothing. `place_order` ther
 
 **What this does not prove.** In case 2, an AI that ignores its instructions could send the second id back without asking. In case 1 we trust the client to show the question to a person. No server can verify what happens inside someone else's assistant. Genie, our own client, only sends the second id after another message from the person.
 
+## Browse tab
+
+Browse is a second way to fill the same cart. It has no ordering rules of its own:
+
+- Two read-only endpoints list the restaurants in the user's city and their full menus. The city comes from the profile, never from the request.
+- `rules.dish_problems()` marks blocked dishes. It is the same function that `add_to_cart` uses, and a test checks that they agree on every dish.
+- A card's ETA is the fastest dish that this user may order.
+- The Add buttons call the existing cart endpoint. A change made in Browse cancels any preview that Genie showed earlier.
+
 ## Genie
 
 Genie is an MCP client of our own `/mcp` endpoint, over HTTP and with the user's own token. For each message it gives the AI model the profile, the cart, the last five orders and seven tools, then loops: the model asks for a tool, Genie calls it, the model sees the result.

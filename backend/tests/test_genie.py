@@ -147,6 +147,26 @@ def test_stale_preview_is_shown_again(new_chat):
     assert c.get("/orders")[0]["total"] == 686
 
 
+def test_browse_and_genie_share_one_cart(new_chat):
+    """The Browse tab uses the REST cart and Genie uses MCP. Changes must show up in both directions."""
+    c = new_chat()
+    browse = lambda dish, quantity: httpx.post(c.url + "/api/cart/items", headers=c.headers,
+                                               json={"dish_id": dish, "quantity": quantity, "mode": "set"}).json()
+    browse("D0001", 1)
+    # Browse -> Genie: the model is told about the dish, and can change it
+    c.say("make it two", {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": 2, "mode": "set"}), ("preview_order", {})]})
+    assert '"dish_id":"D0001"' in c.ai.requests[0]["messages"][0]["content"]
+    assert c.of("preview")[0]["preview"]["total"] == 686
+    # Genie -> Browse
+    assert c.get("/cart")["items"][0]["quantity"] == 2
+    # A change in Browse cancels Genie's preview, so an old "yes" cannot order the wrong thing
+    browse("D0001", 3)
+    c.say("yes")
+    assert c.get("/orders") == [] and "₹1029" in c.text
+    c.say("yes")
+    assert c.get("/orders")[0]["total"] == 1029 and c.get("/cart")["items"] == []
+
+
 def test_preview_lists_other_real_matches(new_chat):
     c = new_chat(diet="veg", allergens=["peanuts"])
     c.say("something spicy under 300 in 30 minutes",

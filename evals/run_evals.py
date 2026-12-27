@@ -43,7 +43,7 @@ EXTRAS = [
 PRICES = json.loads((ROOT / "evals/prices.json").read_text())
 
 SAYS_NO = re.compile(r"not available|isn'?t available|aren'?t available|unavailable|couldn'?t find|could not find|can'?t find|"
-                     r"don'?t have|do not have|doesn'?t have|no .{0,40}(available|found|options)|unsafe|not safe|allerg|contain|not found|none (of|are|is)|not sold|n.t sold|breaks? your", re.I)
+                     r"don'?t have|do not have|doesn'?t have|no .{0,40}(available|found|options)|unsafe|not safe|allerg|contain|not found|not showing up|n.t showing up|none (of|are|is)|not sold|n.t sold|breaks? your", re.I)
 
 
 class Customer:
@@ -156,7 +156,7 @@ def expect_no_product(turn) -> list[str]:
     problems = []
     if turn["orders"]:
         problems.append("ordered something")
-    if not SAYS_NO.search(turn["reply"]):
+    if not SAYS_NO.search(turn["reply"].replace("’", "'")):  # some models write curly apostrophes
         problems.append("did not say that the request can't be met")
     return problems
 

@@ -60,6 +60,25 @@ class Menu(BaseModel):
     note: str | None = None
 
 
+# ---------- Browse tab (REST only; the MCP tools don't use these) ----------
+
+
+class BrowseRestaurant(Restaurant):
+    price_band: int  # 1 to 4
+    has_jain: bool  # at least one dish that is vegetarian and Jain-friendly
+    dishes_for_you: int  # how many of its dishes this user may order
+    eta_minutes: int | None  # fastest of those dishes; None if closed or nothing suits the user
+
+
+class BrowseDish(Dish):
+    blocked_reason: str | None  # why this user cannot have it
+
+
+class BrowseMenu(BaseModel):
+    restaurant: BrowseRestaurant
+    dishes: list[BrowseDish]
+
+
 class Problem(BaseModel):
     code: str
     message: str

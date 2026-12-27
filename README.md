@@ -19,6 +19,7 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 | G1 | Streaming and tool trace | Done and live |
 | G2 | Preference memory | Partly: Genie sees the last five orders, so "my usual" has context |
 | G3 | Live tracking | Status changes are pushed over SSE to the orders panel beside the chat |
+| Extra | Browse tab | Restaurants in the user's city with filters, full menus and the same cart as Genie |
 | Bonus | Hinglish, voice | Hinglish works live. Voice uses the browser's speech features and is tested only with a simulated microphone |
 
 ## Setup
@@ -88,6 +89,7 @@ All of these need the bearer token. Errors look like `{"code": "UNSAFE_DISH", "m
 |---|---|
 | `GET /api/restaurants` | Search. Filters: `query`, `cuisine`, `diet`, `exclude_allergens`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `sort`, `limit` |
 | `GET /api/restaurants/{id}/menu` | Menu, limited to dishes the user can eat |
+| `GET /api/browse/restaurants`, `GET /api/browse/restaurants/{id}` | Browse tab: every restaurant in the user's city, and its complete menu with the reason a dish is blocked |
 | `GET /api/cart` | Cart with total, ETA, problems and warnings |
 | `POST /api/cart/items` | `{dish_id, quantity, mode, max_total}`. Mode `set` with quantity 0 removes a dish |
 | `PUT /api/cart/budget` | Hard limit for this order; `null` removes it |
@@ -108,7 +110,13 @@ cd backend
 TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/twiggy_test python -m pytest
 ```
 
-GitHub Actions runs the same tests, and builds the web app, on every push.
+The web app has its own tests:
+
+```bash
+cd frontend && npm ci && npm test
+```
+
+GitHub Actions runs both, and builds the web app, on every push.
 
 To check a running server with MCP Inspector (needs Node.js):
 
@@ -180,7 +188,7 @@ On free plans, point an uptime monitor at `/ping` to stop the app from sleeping.
 |---|---|---|
 | 22 Dec 2026 | Claude Code | Reading the brief, dataset inspection, planning |
 | 26 Dec 2026 | ChatGPT, Claude Code | Reviewing design rules and requirements (ChatGPT); audit, schema, Milestones 1 to 4 and the evals (Claude Code) |
-| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit and CI (Claude Code). "My decisions" is my own text, drafted with Claude Code |
+| 27 Dec 2026 | Claude Code | Search fix, other matches, login limit, CI and the Browse tab (Claude Code). "My decisions" is my own text, drafted with Claude Code |
 
 ## More
 
