@@ -96,7 +96,13 @@ export default function App() {
           </main>
         )}
         <CartPanel open={cartOpen} cart={cart} onCart={setCart} orders={orders}
-          onViewOrders={() => { setPage("orders"); setCartOpen(false); }} />
+          onViewOrders={() => { setPage("orders"); setCartOpen(false); }}
+          onPlaced={(order) => {
+            updateOrder(order);
+            api("GET", "/cart").then(setCart, () => {}); // the server has started a new, empty cart
+            setPage("orders");
+            setCartOpen(false);
+          }} />
         {active.map((o) => <OrderTracker key={o.order_id} orderId={o.order_id} onOrder={updateOrder} />)}
       </div>
     </div>

@@ -19,6 +19,7 @@ Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI 
 | G1 | Streaming and tool trace | Done and live |
 | G2 | Preference memory | Done: "order my usual from Chaat Hub", and a "Your usual orders" section with Try again |
 | G3 | Live tracking | Status and remaining time are pushed over SSE to the cart panel beside the chat, and to the Orders tab |
+| Extra | Order from the cart | Same preview, confirmation and ₹2,000 rule as Genie |
 | Extra | Orders tab | Active orders apart from the history |
 | Extra | Browse tab | Restaurants in the user's city with filters, full menus and the same cart as Genie |
 | Bonus | Hinglish, voice | Hinglish works live. Voice uses the browser's speech features and is tested only with a simulated microphone |

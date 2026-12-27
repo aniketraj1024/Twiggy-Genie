@@ -40,8 +40,10 @@ async function send(method, path, body, signal) {
     method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    const error = new Error(errorText(response.status, await response.json().catch(() => null)));
+    const details = await response.json().catch(() => null);
+    const error = new Error(errorText(response.status, details));
     error.status = response.status;
+    error.body = details; // for callers that handle a specific code
     throw error;
   }
   return response;

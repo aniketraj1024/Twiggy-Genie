@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api, toUser } from "./api.js";
+import Checkout from "./Checkout.jsx";
 import { isActive, LABELS } from "./Orders.jsx";
 
-export default function CartPanel({ open, cart, onCart, orders, onViewOrders }) {
+export default function CartPanel({ open, cart, onCart, orders, onViewOrders, onPlaced }) {
   const [error, setError] = useState("");
 
   async function change(request) {
@@ -49,6 +50,7 @@ export default function CartPanel({ open, cart, onCart, orders, onViewOrders }) 
           <Limit cart={cart} change={change} />
           {cart.problems.map((p) => <p key={p.message} className="error">{toUser(p.message)}</p>)}
           {cart.warnings.map((w) => <p key={w} className="warning">{w}</p>)}
+          <Checkout key={cart.items.map((i) => `${i.dish_id}x${i.quantity}`).join()} cart={cart} onPlaced={onPlaced} />
           <button className="link" onClick={() => change(() => api("DELETE", "/cart"))}>Empty cart</button>
         </>
       )}
