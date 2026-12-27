@@ -64,7 +64,7 @@ class Menu(BaseModel):
 
 
 class BrowseRestaurant(Restaurant):
-    price_band: int  # 1 to 4
+    typical_price: int  # median price of all its dishes, whole rupees
     has_jain: bool  # at least one dish that is vegetarian and Jain-friendly
     dishes_for_you: int  # how many of its dishes this user may order
     eta_minutes: int | None  # fastest of those dishes; None if closed or nothing suits the user

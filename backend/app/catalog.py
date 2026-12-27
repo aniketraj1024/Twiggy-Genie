@@ -4,6 +4,7 @@ A city has at most 500 dishes, so we load the city's dishes with one query and f
 in Python. That lets search use the very same dish_problems() rule as the cart does.
 """
 import re
+from statistics import median
 
 from . import rules
 from .db import tx
@@ -14,7 +15,7 @@ from .schemas import BrowseDish, BrowseMenu, BrowseRestaurant, Dish, Menu, Profi
 DISH_ROWS = """
     SELECT d.id AS dish_id, d.name, d.price, d.veg_type, d.jain_friendly, d.spice_level, d.allergens,
            d.rating, d.prep_minutes, r.id AS restaurant_id, r.name AS restaurant_name, r.city, r.cuisine,
-           r.rating AS restaurant_rating, r.price_band, r.is_open, r.open_hours, r.lat, r.lng
+           r.rating AS restaurant_rating, r.is_open, r.open_hours, r.lat, r.lng
     FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
 """
 
@@ -197,12 +198,20 @@ def get_menu(
 # ---------- Browse tab: everything in the user's own city, with nothing hidden ----------
 
 
+def typical_price(prices: list[int]) -> int | None:
+    """The middle price, so that one very dear or very cheap dish hardly matters. None without dishes.
+
+    We don't show the dataset's price_band: in Bengaluru, band 3 restaurants are cheaper than band 2.
+    """
+    return round(median(prices)) if prices else None
+
+
 def _browse_card(rows: list[dict], user: dict) -> BrowseRestaurant:
     """rows: every dish of one restaurant."""
     suitable = [r for r in rows if _is_safe(r, user, None, [])]
     first = rows[0]
     return BrowseRestaurant(
-        **restaurant_of(first), price_band=first["price_band"], dishes_for_you=len(suitable),
+        **restaurant_of(first), typical_price=typical_price([r["price"] for r in rows]), dishes_for_you=len(suitable),
         has_jain=any(rules.diet_allows("jain", r["veg_type"], r["jain_friendly"]) for r in rows),
         eta_minutes=min((r["eta_minutes"] for r in suitable), default=None) if first["is_open"] else None)
 

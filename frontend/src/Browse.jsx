@@ -5,9 +5,8 @@ import Menu from "./Menu.jsx";
 import Usuals from "./Usuals.jsx";
 
 const NO_FILTERS = { text: "", cuisine: "", rating: 0, price: 0, jain: false, open: false };
-// The dataset only gives a number from 1 to 4. Words are clearer than rows of rupee signs.
-const PRICE_WORDS = { 1: "Low", 2: "Medium", 3: "High", 4: "Very high" };
-export const priceLevel = (band) => `${PRICE_WORDS[band]} price`;
+const PRICE_LIMITS = [150, 250, 350, 500];
+export const typicalPrice = (restaurant) => (restaurant.typical_price ? `Typical dish price: ₹${restaurant.typical_price}` : "No dishes yet");
 
 export function matches(restaurant, filters) {
   const text = filters.text.trim().toLowerCase();
@@ -15,7 +14,7 @@ export function matches(restaurant, filters) {
     (!text || restaurant.name.toLowerCase().includes(text) || restaurant.cuisine.toLowerCase().includes(text))
     && (!filters.cuisine || restaurant.cuisine === filters.cuisine)
     && restaurant.rating >= filters.rating
-    && (!filters.price || restaurant.price_band === filters.price)
+    && (!filters.price || (restaurant.typical_price && restaurant.typical_price < filters.price))
     && (!filters.jain || restaurant.has_jain)
     && (!filters.open || restaurant.is_open)
   );
@@ -41,7 +40,6 @@ export default function Browse({ profile, habitsVersion, cart, onCart }) {
 
   const set = (field, value) => setFilters({ ...filters, [field]: value });
   const cuisines = [...new Set((restaurants ?? []).map((r) => r.cuisine))].sort();
-  const bands = [...new Set((restaurants ?? []).map((r) => r.price_band))].sort();
   const shown = (restaurants ?? []).filter((r) => matches(r, filters));
 
   return (
@@ -62,10 +60,10 @@ export default function Browse({ profile, habitsVersion, cart, onCart }) {
             {[3.5, 4, 4.5].map((r) => <option key={r} value={r}>{r} and above</option>)}
           </select>
         </label>
-        <label>Price
+        <label>Typical dish price
           <select value={filters.price} onChange={(e) => set("price", Number(e.target.value))}>
             <option value={0}>Any</option>
-            {bands.map((b) => <option key={b} value={b}>{PRICE_WORDS[b]}</option>)}
+            {PRICE_LIMITS.map((p) => <option key={p} value={p}>Under ₹{p}</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={filters.jain} onChange={(e) => set("jain", e.target.checked)} />Has Jain dishes</label>
@@ -84,7 +82,8 @@ export default function Browse({ profile, habitsVersion, cart, onCart }) {
               <RestaurantImage restaurant={r} size={76} />
               <span className="card-text">
               <strong>{r.name}</strong>
-              <span className="muted">{r.cuisine} · {priceLevel(r.price_band)}</span>
+              <span className="muted">{r.cuisine}</span>
+              <span>{typicalPrice(r)}</span>
               <span>★ {r.rating} · {delivery(r)}</span>
               <span className="muted">{r.dishes_for_you} {r.dishes_for_you === 1 ? "dish suits" : "dishes suit"} you{r.has_jain && " · Jain dishes"}</span>
               </span>

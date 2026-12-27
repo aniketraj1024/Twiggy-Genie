@@ -2,17 +2,17 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import Browse, { delivery, matches } from "./Browse.jsx";
+import Browse, { delivery, matches, typicalPrice } from "./Browse.jsx";
 import CartPanel from "./CartPanel.jsx";
 
 const place = (id, name, extra) => ({
   restaurant_id: id, name, city: "Pune", cuisine: "Chinese", rating: 4, is_open: true, open_hours: "10:00-23:00",
-  distance_km: 3, price_band: 2, has_jain: false, dishes_for_you: 5, eta_minutes: 25, ...extra,
+  distance_km: 3, typical_price: 286, has_jain: false, dishes_for_you: 5, eta_minutes: 25, ...extra,
 });
 const PLACES = [
   place("R1", "Dragon Hub", {}),
-  place("R2", "Tadka Co", { cuisine: "North Indian", rating: 4.6, price_band: 3, has_jain: true, eta_minutes: 19 }),
-  place("R3", "Sweet Kitchen", { cuisine: "Desserts", rating: 3.4, price_band: 1, is_open: false, eta_minutes: null }),
+  place("R2", "Tadka Co", { cuisine: "North Indian", rating: 4.6, typical_price: 341, has_jain: true, eta_minutes: 19 }),
+  place("R3", "Sweet Kitchen", { cuisine: "Desserts", rating: 3.4, typical_price: 126, is_open: false, eta_minutes: null }),
 ];
 const dish = (id, name, extra) => ({
   dish_id: id, name, price: 200, veg_type: "veg", jain_friendly: true, spice_level: 3, allergens: [], rating: 4,
@@ -71,10 +71,21 @@ test("each filter works, and they combine", () => {
   expect(found({ text: "indian" })).toEqual(["R2"]); // cuisine counts too
   expect(found({ cuisine: "Desserts" })).toEqual(["R3"]);
   expect(found({ rating: 4 })).toEqual(["R1", "R2"]);
-  expect(found({ price: 1 })).toEqual(["R3"]);
-  expect(found({ price: 3 })).toEqual(["R2"]); // exactly this level, not "up to"
+  expect(found({ price: 150 })).toEqual(["R3"]);
+  expect(found({ price: 250 })).toEqual(["R3"]);
+  expect(found({ price: 350 })).toEqual(["R1", "R2", "R3"]);
+  expect(found({ price: 286 })).toEqual(["R3"]); // "under" means below, not equal
   expect(found({ jain: true })).toEqual(["R2"]);
-  expect(found({ open: true, price: 2 })).toEqual(["R1"]);
+  expect(found({ open: true, price: 300 })).toEqual(["R1"]);
+});
+
+test("a restaurant without dishes is labelled, and no price filter matches it", () => {
+  const empty = place("R5", "New Place", { typical_price: null, dishes_for_you: 0, eta_minutes: null });
+  expect(typicalPrice(empty)).toBe("No dishes yet");
+  expect(typicalPrice(PLACES[0])).toBe("Typical dish price: ₹286");
+  const all = { text: "", cuisine: "", rating: 0, price: 0, jain: false, open: false };
+  expect(matches(empty, all)).toBe(true);
+  expect(matches(empty, { ...all, price: 500 })).toBeFalsy();
 });
 
 test("a closed restaurant says Closed instead of a time", () => {

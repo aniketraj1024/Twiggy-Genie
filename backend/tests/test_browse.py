@@ -91,3 +91,37 @@ def test_descriptions_never_leak(new_user):
 def test_login_required(client):
     assert client.get("/api/browse/restaurants").status_code == 401
     assert client.get("/api/browse/restaurants/R001").status_code == 401
+
+
+@pytest.mark.parametrize("prices,expected", [([100, 300, 200], 200), ([100, 200], 150), ([90], 90), ([100, 100, 100, 9000], 100), ([], None)])
+def test_typical_price_is_the_median(prices, expected):
+    from app.catalog import typical_price
+    assert typical_price(prices) == expected
+
+
+def test_typical_price_comes_from_all_dishes_in_the_database(new_user, sql):
+    """PostgreSQL's own median must agree, whatever this user is allowed to eat."""
+    expected = {r["restaurant_id"]: r["median"] for r in sql(
+        "SELECT restaurant_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS median FROM dishes GROUP BY restaurant_id")}
+    for profile in ("nonveg", "jain"):
+        user = new_user(profile)
+        for card in cards(user):
+            assert card["typical_price"] == expected[card["restaurant_id"]]
+        assert user.get("/browse/restaurants/R001").json()["restaurant"]["typical_price"] == expected["R001"]
+    try:
+        sql("UPDATE dishes SET price = price + 1000 WHERE restaurant_id = 'R001'")
+        now = next(c for c in cards(new_user()) if c["restaurant_id"] == "R001")
+        assert now["typical_price"] == expected["R001"] + 1000  # not a stored or hardcoded number
+    finally:
+        sql("UPDATE dishes SET price = price - 1000 WHERE restaurant_id = 'R001'")
+
+
+def test_a_restaurant_without_dishes_breaks_nothing(new_user, sql):
+    sql("INSERT INTO restaurants SELECT 'R900', 'Empty Place', city, cuisine, 'x', lat, lng, rating, open_hours, true, 1"
+        " FROM restaurants WHERE id = 'R001'")
+    try:
+        user = new_user()
+        assert "R900" not in {c["restaurant_id"] for c in cards(user)}  # nothing to order, so it is not listed
+        assert user.get("/browse/restaurants/R900").status_code == 404
+    finally:
+        sql("DELETE FROM restaurants WHERE id = 'R900'")
