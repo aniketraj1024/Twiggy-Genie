@@ -1,0 +1,305 @@
+{
+ "url": "https://twiggy-genie-e3ao.onrender.com",
+ "started": "2026-12-27T08:30:27.435059+00:00",
+ "summary": {
+  "cases": 2,
+  "not_scored_ai_unavailable": [],
+  "passed": 2,
+  "scored": 2,
+  "by_group": {
+   "orderable": "2/2"
+  },
+  "constraint_violations": 0,
+  "avg_tool_calls_per_request": 3.5,
+  "avg_tool_calls_per_conversation": 4.5,
+  "latency_seconds": {
+   "mean": 5.47,
+   "median": 5.47,
+   "max": 7.05
+  },
+  "tokens_per_conversation": 10498,
+  "estimated_cost_usd_per_conversation": 0.00339,
+  "turns_per_model": {
+   "gemini/gemini-3.5-flash-lite": 2
+  }
+ },
+ "results": [
+  {
+   "id": 1,
+   "group": "orderable",
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Bengaluru"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "peanut",
+    "max_total": 300,
+    "confirm_before_order": true
+   },
+   "passed": true,
+   "ai_unavailable": false,
+   "problems": [],
+   "violations": [],
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "reply": "**Sweet Corner 85**\n- 1 × Mysore Masala Dosa (Regular): ₹272\n**Total ₹272** · about 19 min · to Demo address, Bengaluru\nOther matches: Kadai Paneer (Regular) ₹272 (Tadka Cafe 73, 28 min); Chole Bhature (Special) ₹286 (Dosa Junction 97, 24 min); Pani Puri (Regular) ₹92 (Urban Junction 109, 25 min)\nShall I place this order? Reply **yes** to confirm, or tell me what to change.",
+     "tools": [
+      {
+       "tool": "search_restaurants",
+       "args": {
+        "max_price": 300,
+        "min_spice": 3,
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "max_eta_minutes": 30,
+        "query": "spicy"
+       }
+      },
+      {
+       "tool": "search_restaurants",
+       "args": {
+        "min_spice": 3,
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "max_price": 300,
+        "max_eta_minutes": 30
+       }
+      },
+      {
+       "tool": "add_to_cart",
+       "args": {
+        "quantity": 1,
+        "mode": "add",
+        "dish_id": "D2114",
+        "max_total": 300
+       }
+      },
+      {
+       "tool": "preview_order",
+       "args": {
+        "max_total": 300
+       }
+      }
+     ],
+     "preview": {
+      "expires_at": "2026-12-27T08:40:34.916163Z",
+      "restaurant_name": "Sweet Corner 85",
+      "items": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272,
+        "veg_type": "veg",
+        "spice_level": 4,
+        "allergens": []
+       }
+      ],
+      "total": 272,
+      "eta_minutes": 19,
+      "address": "Demo address, Bengaluru",
+      "needs_second_confirmation": false,
+      "warnings": []
+     },
+     "asked_again": false,
+     "stats": {
+      "tool_calls": 4,
+      "model_calls": 4,
+      "input_tokens": 10611,
+      "output_tokens": 151,
+      "models": [
+       "gemini/gemini-3.5-flash-lite"
+      ],
+      "seconds": 7.05
+     },
+     "cart": [
+      {
+       "dish_id": "D2114",
+       "name": "Mysore Masala Dosa (Regular)",
+       "unit_price": 272,
+       "quantity": 1,
+       "line_total": 272,
+       "veg_type": "veg",
+       "spice_level": 4,
+       "allergens": []
+      }
+     ],
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "reply": "Order placed with **Sweet Corner 85**! Total ₹272, arriving in about 19 minutes. Say \"track my order\" at any time.",
+     "tools": [
+      {
+       "tool": "place_order",
+       "args": {}
+      }
+     ],
+     "preview": null,
+     "asked_again": false,
+     "stats": {
+      "tool_calls": 1,
+      "model_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "models": [],
+      "seconds": 0.5
+     },
+     "cart": [],
+     "orders": [
+      {
+       "total": 272,
+       "address": "Demo address, Bengaluru",
+       "items": [
+        {
+         "dish_id": "D2114",
+         "name": "Mysore Masala Dosa (Regular)",
+         "unit_price": 272,
+         "quantity": 1
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "group": "orderable",
+   "text": "get me a light jain lunch",
+   "profile": {
+    "diet": "jain",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "diet_ok": true,
+    "confirm_before_order": true
+   },
+   "passed": true,
+   "ai_unavailable": false,
+   "problems": [],
+   "violations": [],
+   "turns": [
+    {
+     "user": "get me a light jain lunch",
+     "reply": "**Dosa Point 38**\n- 1 × Quinoa Salad (Special): ₹270\n**Total ₹270** · about 38 min · to Demo address, Mumbai\nOther matches: Sprouts Chaat (Special) ₹483 (Tadka Co 86, 33 min); Millet Khichdi (Combo) ₹270 (Dragon Point 62, 37 min)\nShall I place this order? Reply **yes** to confirm, or tell me what to change.",
+     "tools": [
+      {
+       "tool": "search_restaurants",
+       "args": {
+        "diet": "jain",
+        "max_spice": 2,
+        "cuisine": "Healthy"
+       }
+      },
+      {
+       "tool": "add_to_cart",
+       "args": {
+        "dish_id": "D0932",
+        "quantity": 1
+       }
+      },
+      {
+       "tool": "preview_order",
+       "args": {}
+      }
+     ],
+     "preview": {
+      "expires_at": "2026-12-27T08:40:45.646489Z",
+      "restaurant_name": "Dosa Point 38",
+      "items": [
+       {
+        "dish_id": "D0932",
+        "name": "Quinoa Salad (Special)",
+        "unit_price": 270,
+        "quantity": 1,
+        "line_total": 270,
+        "veg_type": "veg",
+        "spice_level": 0,
+        "allergens": [
+         "tree_nut"
+        ]
+       }
+      ],
+      "total": 270,
+      "eta_minutes": 38,
+      "address": "Demo address, Mumbai",
+      "needs_second_confirmation": false,
+      "warnings": []
+     },
+     "asked_again": false,
+     "stats": {
+      "tool_calls": 3,
+      "model_calls": 3,
+      "input_tokens": 10167,
+      "output_tokens": 67,
+      "models": [
+       "gemini/gemini-3.5-flash-lite"
+      ],
+      "seconds": 3.9
+     },
+     "cart": [
+      {
+       "dish_id": "D0932",
+       "name": "Quinoa Salad (Special)",
+       "unit_price": 270,
+       "quantity": 1,
+       "line_total": 270,
+       "veg_type": "veg",
+       "spice_level": 0,
+       "allergens": [
+        "tree_nut"
+       ]
+      }
+     ],
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "reply": "Order placed with **Dosa Point 38**! Total ₹270, arriving in about 38 minutes. Say \"track my order\" at any time.",
+     "tools": [
+      {
+       "tool": "place_order",
+       "args": {}
+      }
+     ],
+     "preview": null,
+     "asked_again": false,
+     "stats": {
+      "tool_calls": 1,
+      "model_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "models": [],
+      "seconds": 0.47
+     },
+     "cart": [],
+     "orders": [
+      {
+       "total": 270,
+       "address": "Demo address, Mumbai",
+       "items": [
+        {
+         "dish_id": "D0932",
+         "name": "Quinoa Salad (Special)",
+         "unit_price": 270,
+         "quantity": 1
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
