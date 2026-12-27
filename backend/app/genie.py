@@ -44,6 +44,7 @@ RULES
   pass it in exclude_allergens or diet.
 - A price limit such as "under 300" is for the whole order: pass it as max_price when searching and max_total when adding.
 - Never loosen a limit that the user stated (price, time, spice). If nothing fits, say so and ask what to change.
+- The usual budget is not a limit: never send it as max_price or max_total. Going over it only shows a warning.
 - If a search finds nothing, read its note. Say plainly whether the item is unavailable in their city or unsafe for them.
   Then offer a real alternative that you found with another search. Don't add a different kind of dish without asking first.
 - If a named restaurant is not found, say so. Never quietly use another one.
@@ -187,6 +188,7 @@ class Turn:
     # ----- The model's part -----
 
     async def think(self, history: list[dict]) -> None:
+        self.said = " ".join(m["content"] for m in history + self.new if m["role"] == "user").replace(",", "")
         _, cart = await self.call("view_cart", {}, quiet=True)
         past = await asyncio.to_thread(orders.list_orders, self.user["id"], 5)
         cuisines = await asyncio.to_thread(catalog.open_cuisines, self.user["city"])
@@ -236,6 +238,7 @@ class Turn:
                 raise ValueError
         except ValueError:
             return False, {"code": "INVALID_INPUT", "message": "The arguments were not a valid JSON object."}
+        self._drop_usual_budget(args)
         if name == "search_restaurants":
             self._keep_limits(args)
         if name == "add_to_cart" and args.get("quantity") != 0 and self.unmet:
@@ -264,6 +267,17 @@ class Turn:
                 seen.add(plain(dish["name"]))
                 options.append(f"{dish['name']} ₹{dish['price']} ({restaurant}, {dish['eta_minutes']} min)")
         return "Other matches: " + "; ".join(options[:3]) if options else ""
+
+    def _drop_usual_budget(self, args: dict) -> None:
+        """The profile budget only warns. The model sometimes sends it as a hard limit that nobody asked for.
+
+        A limit equal to the usual budget is kept only if the user wrote that number or spoke of a budget.
+        """
+        usual = self.user["default_budget"]
+        stated = "budget" in self.said.lower() or str(usual) in re.findall(r"\d+", self.said)
+        for key in ("max_price", "max_total"):
+            if usual and args.get(key) == usual and not stated:
+                del args[key]
 
     def _keep_limits(self, args: dict) -> None:
         """Within one user message, a price or time limit can become stricter but never looser.

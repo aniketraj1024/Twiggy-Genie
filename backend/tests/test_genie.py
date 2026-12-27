@@ -147,6 +147,20 @@ def test_stale_preview_is_shown_again(new_chat):
     assert c.get("/orders")[0]["total"] == 686
 
 
+@pytest.mark.parametrize("message,limited", [
+    ("make it two", False), ("two dosas under 500", True), ("two dosas, max ₹500", True), ("keep it within my usual budget", True)])
+def test_usual_budget_is_not_turned_into_a_hard_limit(new_chat, message, limited):
+    """Found on the live site: the model sent the profile's 500 as max_total, so "make it two" was refused."""
+    c = new_chat(budget=500)
+    c.say(message, {"tools": [("add_to_cart", {"dish_id": "D0001", "quantity": 2, "max_total": 500})]},
+          {"tools": [("preview_order", {"max_total": 500})]}, {"text": "Over your limit."})
+    if limited:
+        assert not c.of("tool_end")[0]["ok"] and c.get("/cart")["max_total"] == 500
+    else:
+        assert c.of("preview")[0]["preview"]["total"] == 686 and "usual budget of ₹500" in c.text  # a warning only
+        assert c.get("/cart")["max_total"] is None
+
+
 def test_browse_and_genie_share_one_cart(new_chat):
     """The Browse tab uses the REST cart and Genie uses MCP. Changes must show up in both directions."""
     c = new_chat()
