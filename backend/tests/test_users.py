@@ -119,16 +119,6 @@ def test_password_guessing_is_slowed_down(client, monkeypatch):
     assert attempt(person["password"]) == 200  # after the wait
 
 
-def test_extra_tokens_can_be_created_and_revoked(client):
-    mine, stranger = (client.post("/api/eval/token", json=EVAL).json()["token"] for _ in range(2))
-    extra = client.post("/api/auth/tokens", headers=auth(mine)).json()["token"]
-    assert extra != mine and client.get("/api/profile", headers=auth(extra)).status_code == 200
-    assert client.delete("/api/auth/tokens", headers=auth(mine)).json() == {"revoked": 1}
-    status = {t: client.get("/api/profile", headers=auth(t)).status_code for t in (mine, extra, stranger)}
-    assert status == {mine: 200, extra: 401, stranger: 200}
-    assert client.post("/api/auth/tokens").status_code == 401
-
-
 def test_ping_does_not_touch_the_database(client, monkeypatch):
     from app import db
 

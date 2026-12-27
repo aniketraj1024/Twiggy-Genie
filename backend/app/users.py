@@ -201,22 +201,6 @@ def logout(_: CurrentUser, creds: Annotated[HTTPAuthorizationCredentials, Depend
         conn.execute("DELETE FROM auth_tokens WHERE token_hash = %s", (_hash_token(creds.credentials),))
 
 
-@router.post("/auth/tokens", status_code=201)
-def create_token(user: CurrentUser) -> dict:
-    """An extra token for another assistant, so that it can be cut off without logging out here."""
-    with tx() as conn:
-        return {"token": issue_token(conn, user["id"]), "valid_days": config.TOKEN_TTL_DAYS}
-
-
-@router.delete("/auth/tokens")
-def revoke_other_tokens(user: CurrentUser, creds: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)]) -> dict:
-    """Disconnect every other assistant and device. The token making this request keeps working."""
-    with tx() as conn:
-        done = conn.execute("DELETE FROM auth_tokens WHERE user_id = %s AND token_hash <> %s",
-                            (user["id"], _hash_token(creds.credentials)))
-        return {"revoked": done.rowcount}
-
-
 @router.get("/profile")
 def get_profile(user: CurrentUser) -> dict:
     return public_profile(user)
