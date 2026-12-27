@@ -64,7 +64,7 @@ export default function App() {
         <h1>Twiggy <span>Genie</span></h1>
         <nav>
           {page === "chat" && (
-            <button onClick={() => { newSession(); setChatKey((k) => k + 1); setCartOpen(false); }}>New chat</button>
+            <button className="new-chat" onClick={() => { newSession(); setChatKey((k) => k + 1); setCartOpen(false); }}>New chat</button>
           )}
           {[["chat", "Genie"], ["browse", "Browse"],
             ["orders", active.length ? `Orders (${active.length})` : "Orders"], ["profile", "Profile"]].map(([id, name]) => (

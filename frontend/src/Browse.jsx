@@ -6,6 +6,7 @@ import Usuals from "./Usuals.jsx";
 
 const NO_FILTERS = { text: "", cuisine: "", rating: 0, price: 4, jain: false, open: false };
 export const priceBand = (band) => "₹".repeat(band);
+const PRICE_WORDS = { 1: "Low", 2: "Medium", 3: "High" };
 
 export function matches(restaurant, filters) {
   const text = filters.text.trim().toLowerCase();
@@ -59,10 +60,10 @@ export default function Browse({ profile, habitsVersion, cart, onCart }) {
             {[3.5, 4, 4.5].map((r) => <option key={r} value={r}>{r} and above</option>)}
           </select>
         </label>
-        <label>Price
+        <label>Price level
           <select value={filters.price} onChange={(e) => set("price", Number(e.target.value))}>
             <option value={4}>Any</option>
-            {[1, 2, 3].map((p) => <option key={p} value={p}>{p === 1 ? "₹ only" : `Up to ${priceBand(p)}`}</option>)}
+            {[1, 2, 3].map((p) => <option key={p} value={p}>{p === 1 ? "" : "Up to "}{PRICE_WORDS[p]} ({priceBand(p)})</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={filters.jain} onChange={(e) => set("jain", e.target.checked)} />Has Jain dishes</label>

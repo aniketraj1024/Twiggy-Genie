@@ -15,11 +15,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-test("the open cart is marked, and any tab or New chat closes it", async () => {
+test("the open cart is marked, and any tab closes it", async () => {
   render(<App />);
   const cart = await screen.findByRole("button", { name: /^Cart/ });
   const app = document.querySelector(".app");
-  for (const next of ["Profile", "Browse", "Orders", "Genie", "New chat"]) {
+  for (const next of ["Profile", "Browse", "Orders", "Genie"]) {
     await userEvent.click(cart);
     expect(app.classList.contains("cart-open")).toBe(true);
     expect(cart.getAttribute("aria-expanded")).toBe("true");

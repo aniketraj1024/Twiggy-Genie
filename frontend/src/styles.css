@@ -141,6 +141,7 @@ nav [aria-current] { background: var(--leaf); color: var(--on-leaf); border-colo
   .cart-toggle { display: inline-block; }
   /* Here the open cart covers the page, so Cart is the current tab. On wide screens it sits beside the page. */
   .cart-open nav [aria-current] { background: var(--surface); color: inherit; border-color: var(--line); }
+  .cart-open .new-chat { display: none; }
   .cart-open .cart-toggle { background: var(--leaf); color: var(--on-leaf); border-color: var(--leaf); }
   .columns { grid-template-columns: minmax(0, 1fr); position: relative; }
   .cart { display: none; position: absolute; inset: 0; z-index: 1; }
