@@ -164,6 +164,14 @@ The `Dockerfile` runs the whole backend. Set `DATABASE_URL`; the host's `PORT` i
 
 On free plans, point an uptime monitor at `/ping` to stop the app from sleeping. Do not use `/health` for this: it queries the database, which would keep Neon awake and use up its free compute hours.
 
+## My decisions
+
+- **The AI cannot place an order on its own.** I've kept the `place_order` tool away from the AI because it might misunderstand a request or get tricked. The order is placed only by our application code, after the user clearly says yes to the preview.
+
+- **An explicitly stated budget is a strict limit, but the profile budget is just a preference.** For example, if someone asks for food under ₹300, we should not go above that amount. But if their usual budget is ₹500 and they want to spend ₹700 on a special occasion, we should warn them and let them decide.
+
+- **If we cannot verify an allergen, we don't allow the order.** Just because a dish doesn't mention an allergen doesn't mean it is free from it. For example, Fish Fry has no allergens listed in our dataset, so we cannot confidently say it is safe for someone with a fish allergy.
+
 ## AI usage log
 
 | Date | Tool | Used for |
